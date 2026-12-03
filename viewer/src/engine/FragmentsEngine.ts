@@ -26,6 +26,8 @@ export class FragmentsEngine {
   private readonly fragments: OBC.FragmentsManager;
   /** Keys of the models that the current isolation ghosted. */
   private readonly ghosted = new Set<string>();
+  /** What an extension draws in the view next to the models (see `setOverlay`). */
+  private overlay: THREE.Object3D | null = null;
 
   constructor(private readonly container: HTMLElement) {
     const worlds = this.components.get(OBC.Worlds);
@@ -190,6 +192,52 @@ export class FragmentsEngine {
   private jointSize(boxes: THREE.Box3[]): Size {
     const size = boxes.reduce((all, box) => all.union(box), new THREE.Box3()).getSize(new THREE.Vector3());
     return [size.x, size.y, size.z];
+  }
+
+  /**
+   * Objects of an extension in the view, next to the models; null takes them out. They are no fragments: the engine
+   * only shows them, points the camera at them and says which one a click hit. The caller disposes what it made.
+   */
+  setOverlay(object: THREE.Object3D | null): void {
+    if (this.overlay) this.world.scene.three.remove(this.overlay);
+    this.overlay = object;
+    if (object) this.world.scene.three.add(object);
+  }
+
+  /** Point the camera at the overlay, from the south-east and above. */
+  async fitOverlay(): Promise<void> {
+    if (!this.overlay) return;
+    const box = new THREE.Box3().setFromObject(this.overlay);
+    if (box.isEmpty()) return;
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const controls = this.world.camera.controls;
+    const afstand = Math.max(sphere.radius, 5) * 1.7;
+    await controls.setLookAt(
+      sphere.center.x + afstand * 0.55,
+      sphere.center.y + afstand * 0.6,
+      sphere.center.z + afstand * 0.6,
+      sphere.center.x,
+      sphere.center.y,
+      sphere.center.z,
+      false,
+    );
+    controls.update(0);
+  }
+
+  /** The overlay object under a point of the screen: the nearest `userData.overlayId` up its parents, or null. */
+  pickOverlay(clientX: number, clientY: number): string | null {
+    const renderer = this.world.renderer;
+    if (!renderer || !this.overlay) return null;
+    const rect = renderer.three.domElement.getBoundingClientRect();
+    const punt = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const straal = new THREE.Raycaster();
+    straal.setFromCamera(punt, this.world.camera.three);
+    for (const hit of straal.intersectObject(this.overlay, true)) {
+      for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) {
+        if (typeof o.userData.overlayId === "string") return o.userData.overlayId;
+      }
+    }
+    return null;
   }
 
   /** The current view as a BCF perspective camera (IFC world coordinates). */

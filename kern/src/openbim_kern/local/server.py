@@ -39,6 +39,11 @@ CHUNK_BYTES = 8 * 1024 * 1024
 _KERN_TIMEOUT = httpx.Timeout(30.0, read=300.0)
 _VERSION = re.compile(r"[0-9a-f]{12}")
 _PART = re.compile(r"model\.frag|deel-[1-9][0-9]*\.frag")
+# The neighbourhood of the housing extension: a file of the project itself, next to the models.
+WONINGEN = "woningen.json"
+MAX_WONINGEN_BYTES = 2 * 1024 * 1024
+MAX_KAVELS = 2000
+MAX_TYPES = 100
 
 
 def derived_rel(sleutel: str, versie: str) -> str:
@@ -72,6 +77,13 @@ class LokaalEigenschappenIn(BaseModel):
 
     bron: LokaleBron
     globalids: list[str] = Field(min_length=1, max_length=1000)
+
+
+class WoningenIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    wijk: dict[str, Any]
+    revisie: int = Field(ge=0)
 
 
 class BackgroundServer:
@@ -137,6 +149,7 @@ class _Project:
             base_url=kern_url, headers={"Authorization": f"Bearer {kern_key}"}, timeout=_KERN_TIMEOUT
         )
         self.hashes = _Hashes()
+        self.woningen_lock = threading.Lock()
 
     # Paths
 
@@ -306,6 +319,23 @@ class _Project:
         return self.call_kern("POST", "/v1/tools/eigenschappen", json={"index": index, "globalids": invoer.globalids})
 
 
+def check_wijk(wijk: dict[str, Any]) -> bytes:
+    """The neighbourhood as JSON bytes, or a refusal: the lists must be lists, within the bounds of the extension."""
+    for veld, grens in (("types", MAX_TYPES), ("kavels", MAX_KAVELS)):
+        lijst = wijk.get(veld, [])
+        if not isinstance(lijst, list) or len(lijst) > grens or not all(isinstance(item, dict) for item in lijst):
+            raise KernError(
+                "wijk_ongeldig",
+                f"'{veld}' van de wijk is geen lijst van hoogstens {grens} objecten.",
+                "Stuur de wijk zoals GET /lokaal/woningen hem geeft.",
+                422,
+            )
+    data = json.dumps(wijk, ensure_ascii=False).encode()
+    if len(data) > MAX_WONINGEN_BYTES:
+        raise KernError("wijk_te_groot", "De wijk is groter dan 2 MB.", "Verwijder kavels of woningtypes.", 413)
+    return data
+
+
 def _kern_error(r: httpx.Response) -> KernError:
     try:
         body = r.json()
@@ -392,6 +422,33 @@ def create_local_app(root: Path, kern_url: str, kern_key: str, poort: int = 8740
     @app.post("/lokaal/omzetten")
     def post_omzetten() -> dict[str, list[dict[str, str]]]:
         return {"taken": project.queue_conversions()}
+
+    def read_woningen() -> dict[str, Any]:
+        path = project.root / WONINGEN
+        if not path.is_file():
+            return {"wijk": None, "revisie": 0}
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        return {"wijk": stored.get("wijk"), "revisie": int(stored.get("revisie", 0))}
+
+    @app.get("/lokaal/woningen")
+    def get_woningen() -> dict[str, Any]:
+        return {**read_woningen(), "mag_wijzigen": True}
+
+    @app.put("/lokaal/woningen")
+    def put_woningen(invoer: WoningenIn) -> dict[str, Any]:
+        check_wijk(invoer.wijk)
+        with project.woningen_lock:
+            revisie = read_woningen()["revisie"]
+            if invoer.revisie != revisie:
+                raise KernError(
+                    "revisie_verouderd",
+                    f"De wijk is intussen opgeslagen (revisie {revisie}, niet {invoer.revisie}).",
+                    "Laad de wijk opnieuw en breng de wijziging nog eens aan.",
+                    409,
+                )
+            stored = {"revisie": revisie + 1, "wijk": invoer.wijk}
+            _write_atomic(project.root / WONINGEN, json.dumps(stored, ensure_ascii=False, indent=1).encode())
+        return {**stored, "mag_wijzigen": True}
 
     @app.post("/lokaal/eigenschappen")
     def post_eigenschappen(invoer: LokaalEigenschappenIn) -> JSONResponse:

@@ -3,6 +3,7 @@ import { StatusBar, StatusItem, TitleBar } from "@openaec/shell";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { FragmentsEngine } from "../engine/FragmentsEngine";
+import { extensionsFor, type Overlay } from "../extensions";
 import { sourceKey, type BimHost, type ModelInfo, type ModelSource, type Project } from "../host/BimHost";
 import { DEFAULT_BUDGET, planLoad, switchOnNewlyReady } from "../model/budget";
 import type { Vec3, Viewpoint } from "../model/bcf";
@@ -27,7 +28,8 @@ function withKey(set: Set<string>, key: string): Set<string> {
   return new Set(set).add(key);
 }
 
-type Tab = "eigenschappen" | "issues" | "botsingen";
+/** A built-in tab, or the id of an extension. */
+type Tab = string;
 
 function withoutKey(set: Set<string>, key: string): Set<string> {
   const next = new Set(set);
@@ -60,6 +62,11 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
   const [selection, setSelection] = useState<Selection | null>(null);
   const [tab, setTab] = useState<Tab>("eigenschappen");
   const selectionRef = useRef<Selection | null>(null);
+  const extensions = useMemo(() => extensionsFor(host), [host]);
+  const extension = extensions.find((e) => e.id === tab) ?? null;
+  /** The main area over the 3D view, where an extension can show its own drawing. */
+  const [hoofd, setHoofd] = useState<HTMLDivElement | null>(null);
+  const overlayKlikRef = useRef<((id: string | null) => void) | null>(null);
 
   useEffect(() => {
     const engine = new FragmentsEngine(canvasRef.current as HTMLDivElement);
@@ -217,6 +224,19 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
     };
   }, []);
 
+  /** What an extension may do with the view; its objects stay out of the queue of the models. */
+  const overlay = useMemo<Overlay>(
+    () => ({
+      toon: (object) => engineRef.current?.setOverlay(object),
+      passend: () => void engineRef.current?.fitOverlay(),
+      opKlik: (handler) => {
+        overlayKlikRef.current = handler;
+      },
+    }),
+    [],
+  );
+  const modelAan = useCallback((sleutel: string) => setEnabled((previous) => withKey(previous, sleutel)), []);
+
   // Switching tab ends a clash view: back to the normal view, with the selection marked again. One step in the queue,
   // so a clash shown right after the switch (queued behind it) is not wiped by the marking that follows the reset.
   useEffect(() => {
@@ -251,6 +271,12 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
     pointerRef.current = null;
     // A drag turns the camera; only a click selects.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_TOLERANCE_PX) return;
+    // An extension that listens gets the click first: its own objects lie over the models.
+    if (overlayKlikRef.current) {
+      const id = engineRef.current?.pickOverlay(event.clientX, event.clientY) ?? null;
+      overlayKlikRef.current(id);
+      if (id) return;
+    }
     const hit = await engineRef.current?.pick(event.clientX, event.clientY);
     const bron = hit ? sourcesRef.current.get(hit.key) : undefined;
     setSelection(hit && bron ? { bron, globalid: hit.globalid } : null);
@@ -260,6 +286,7 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
     setEnabled((previous) => (on ? withKey(previous, model.bron.sleutel) : withoutKey(previous, model.bron.sleutel)));
 
   const models = project?.modellen ?? [];
+  const tabs = ["eigenschappen", ...(host.coordinatie ? ["issues", "botsingen"] : []), ...extensions.map((e) => e.id)];
   return (
     <div className="viewer">
       <TitleBar
@@ -271,7 +298,7 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
           { id: "vernieuwen", label: t("vernieuwen"), icon: uiRefresh, onClick: () => void refresh() },
         ]}
       />
-      <div className={`viewer__body viewer__body--inspector${host.coordinatie && tab !== "eigenschappen" ? " viewer__body--wide" : ""}`}>
+      <div className={`viewer__body viewer__body--inspector${tab !== "eigenschappen" ? " viewer__body--wide" : ""}`}>
         <aside className="oa-sidebar viewer__sidebar" aria-label={t("modellen")}>
           <div className="oa-sidebar__header">
             <span className="oa-sidebar__section-label">{t("modellen")}</span>
@@ -297,7 +324,8 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
           onPointerDown={onPointerDown}
           onPointerUp={(event) => void onPointerUp(event)}
         >
-          {loaded.size === 0 && (
+          <div className="viewer__extension" ref={setHoofd} />
+          {loaded.size === 0 && !extension && (
             <div className="viewer__empty">
               <Icon svg={viewLoadModel} size={48} />
               <strong>{t("leeg_titel")}</strong>
@@ -306,9 +334,9 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
           )}
         </main>
         <div className="rechts">
-          {host.coordinatie && (
+          {tabs.length > 1 && (
             <div className="tabs" role="tablist" aria-label={t("panelen")}>
-              {(["eigenschappen", "issues", "botsingen"] as Tab[]).map((naam) => (
+              {tabs.map((naam) => (
                 <button
                   key={naam}
                   type="button"
@@ -322,7 +350,7 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
               ))}
             </div>
           )}
-          {(tab === "eigenschappen" || !host.coordinatie) && <PropertiesPanel host={host} selection={selection} />}
+          {tab === "eigenschappen" && <PropertiesPanel host={host} selection={selection} />}
           {tab === "issues" && host.coordinatie && (
             <aside className="inspector" aria-label={t("tab_issues")}>
               <IssuesPanel host={host} coordinatie={host.coordinatie} weergave={weergave} modellen={models} />
@@ -331,6 +359,11 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
           {tab === "botsingen" && host.coordinatie && (
             <aside className="inspector" aria-label={t("tab_botsingen")}>
               <ClashPanel coordinatie={host.coordinatie} weergave={weergave} modellen={models} />
+            </aside>
+          )}
+          {extension && (
+            <aside className="inspector" aria-label={t(`tab_${extension.id}`)}>
+              <extension.Panel host={host} modellen={models} overlay={overlay} hoofd={hoofd} modelAan={modelAan} />
             </aside>
           )}
         </div>
