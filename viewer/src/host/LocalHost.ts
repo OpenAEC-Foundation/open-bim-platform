@@ -5,12 +5,26 @@ import {
   type KernFout,
   type ModelSource,
   type Project,
+  type Woningen,
 } from "./BimHost";
 
 /** Host for the local development server (`openbim-kern lokaal <map>`). */
 export class LocalHost implements BimHost {
   /** Issues and clashes live in the SuperCloud; locally there is none. */
   readonly coordinatie = undefined;
+
+  /** The neighbourhood of the housing extension, kept in the project folder (`woningen.json`). */
+  readonly woningen: Woningen = {
+    laad: async () => (await this.request("/lokaal/woningen")).json(),
+    bewaar: async (wijk, revisie) =>
+      (
+        await this.request("/lokaal/woningen", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ wijk, revisie }),
+        })
+      ).json(),
+  };
 
   constructor(private readonly baseUrl = "http://127.0.0.1:8740") {}
 

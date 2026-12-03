@@ -6,7 +6,9 @@ import {
   type ElementProperties,
   type ModelSource,
   type Project,
+  type Woningen,
 } from "./BimHost";
+import type { WijkDocument } from "../extensions/woningen/wijk";
 
 /**
  * The channel to the guest page of the SuperCloud workspace, set up by the workspace bridge in the iframe
@@ -29,9 +31,15 @@ const ENVELOP = new Set(["soort", "id", "werkplek"]);
 export class WerkplekHost implements BimHost {
   /** Issues and clashes, as bim.* messages that the guest page executes for the model folder of the page. */
   readonly coordinatie: Coordinatie;
+  /** The neighbourhood of the housing extension, stored with the project on the customer site. */
+  readonly woningen: Woningen;
 
   constructor(private readonly kanaal: WerkplekKanaal) {
     const vraag = <T>(soort: string, extra?: Record<string, unknown>) => this.vraag(soort, extra) as Promise<T>;
+    this.woningen = {
+      laad: () => vraag<WijkDocument>("bim.woningen"),
+      bewaar: (wijk, revisie) => vraag<WijkDocument>("bim.woningen_bewaar", { wijk, revisie }),
+    };
     this.coordinatie = {
       instellingen: () => vraag<Extensions>("bim.instellingen"),
       issues: () => vraag<Topic[]>("bim.issues"),

@@ -1,0 +1,339 @@
+/* The housing extension. Colours, fonts and sizes come only from @openaec/design-tokens. */
+.woningen {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.woningen__kop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+.woningen__balk,
+.woningen__acties {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.woningen__wissel {
+  display: flex;
+  gap: var(--spacing-1);
+}
+
+.woningen__cijfers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-2) var(--spacing-4);
+  margin: 0;
+  padding: var(--spacing-3) var(--spacing-4);
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+}
+
+.woningen__cijfers dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.woningen__cijfers dd {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.woningen__lijst,
+.woningen__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding-bottom: var(--spacing-4);
+}
+
+.woningen__acties,
+.woningen__rijvorm {
+  padding: var(--spacing-3) var(--spacing-4) 0;
+  justify-content: flex-start;
+}
+
+.woningen__rijvorm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  margin: 0 var(--spacing-4);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.woningen__items {
+  list-style: none;
+  margin: 0;
+  padding: var(--spacing-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+
+.woningen__item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  padding: var(--spacing-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.woningen__item:hover,
+.woningen__item:focus-visible {
+  background: var(--color-surface-muted);
+}
+
+.woningen__nummer,
+.woningen__staal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-8);
+  height: var(--spacing-8);
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.woningen__staal {
+  border: 1px solid var(--color-border);
+}
+
+.woningen__nummer[data-status="vrij"] {
+  background: var(--color-semantic-success-bg);
+  color: var(--color-semantic-success);
+}
+
+.woningen__nummer[data-status="optie"] {
+  background: var(--color-semantic-warning-bg);
+  color: var(--color-semantic-warning);
+}
+
+.woningen__nummer[data-status="verkocht"] {
+  background: var(--color-semantic-error-bg);
+  color: var(--color-semantic-error);
+}
+
+.woningen__naam {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.woningen__naam small,
+.woningen__maat {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.woningen__prijs {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.woningen__sectie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-4);
+}
+
+.woningen__detail > .inspector__title,
+.woningen__detail > .woningen__maat,
+.woningen__detail > .issue__waarschuwing {
+  margin: 0;
+  padding: 0 var(--spacing-4);
+}
+
+.woningen__detail > .issue__waarschuwing {
+  font-size: var(--font-size-sm);
+}
+
+.woningen__sectie .inspector__section-title {
+  margin: 0;
+  padding: 0;
+}
+
+.woningen__rij {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spacing-2);
+}
+
+.woningen__rij > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.woningen__rij > .woningen__smal {
+  flex: 0 1 5.5rem;
+}
+
+.woningen__rij > .woningen__weg {
+  flex: none;
+}
+
+.woningen__los {
+  align-self: flex-start;
+}
+
+.woningen__kleur {
+  width: 100%;
+  height: var(--spacing-8);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: none;
+}
+
+.woningen__opties {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.woningen__optie {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.woningen__optie input {
+  accent-color: var(--theme-accent);
+  margin: 0;
+}
+
+.woningen__totaal {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-top: var(--spacing-2);
+  border-top: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.woningen__optie-bewerk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* The plan, in the main area over the 3D view. */
+.plattegrond {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-bg);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.plattegrond__raster {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.plattegrond__kavel {
+  cursor: move;
+}
+
+.plattegrond__grond,
+.plattegrond__woning {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1;
+}
+
+.plattegrond__grond {
+  stroke: var(--color-text-muted);
+}
+
+.plattegrond__kavel[data-status="vrij"] .plattegrond__grond {
+  fill: var(--color-semantic-success-bg);
+}
+
+.plattegrond__kavel[data-status="optie"] .plattegrond__grond {
+  fill: var(--color-semantic-warning-bg);
+}
+
+.plattegrond__kavel[data-status="verkocht"] .plattegrond__grond {
+  fill: var(--color-semantic-error-bg);
+}
+
+.plattegrond__kavel[data-waarschuwing] .plattegrond__grond {
+  stroke: var(--color-semantic-error);
+  stroke-dasharray: 5 3;
+  stroke-width: 2;
+}
+
+.plattegrond__kavel[aria-selected="true"] .plattegrond__grond {
+  stroke: var(--theme-accent);
+  stroke-dasharray: none;
+  stroke-width: 3;
+}
+
+.plattegrond__woning {
+  fill: var(--color-surface-muted);
+  stroke: var(--color-text);
+}
+
+.plattegrond__nummer,
+.plattegrond__leeg,
+.plattegrond__stok text,
+.plattegrond__noord text {
+  fill: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  pointer-events: none;
+}
+
+.plattegrond__nummer {
+  fill: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.plattegrond__leeg {
+  font-size: var(--font-size-sm);
+}
+
+.plattegrond__stok path {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+
+.plattegrond__noord path {
+  fill: var(--color-text-muted);
+}

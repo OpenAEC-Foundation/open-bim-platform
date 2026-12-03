@@ -16,7 +16,9 @@
   "labels",
   "standaard_status",
   "botsingsregels",
-  "botsingsweergaven"
+  "botsingsweergaven",
+  "woningen",
+  "woningen_revisie"
  ],
  "fields": [
   {
@@ -85,11 +87,24 @@
    "fieldname": "botsingsweergaven",
    "fieldtype": "JSON",
    "label": "Botsingsweergaven"
+  },
+  {
+   "fieldname": "woningen",
+   "fieldtype": "JSON",
+   "label": "Woningen",
+   "description": "De wijk van de uitbreiding Woningen: kavels, woningtypes en opties (openaec_bim.woningen)."
+  },
+  {
+   "fieldname": "woningen_revisie",
+   "fieldtype": "Int",
+   "label": "Revisie van de wijk",
+   "default": "0",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-04 10:00:00.000000",
+ "modified": "2026-12-03 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "OpenAEC BIM",
  "name": "BIM Project",

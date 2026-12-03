@@ -9,7 +9,7 @@ import json
 import frappe
 from frappe import _
 
-from openaec_bim import audit, botsingen as botsingen_mod, issues as issues_mod
+from openaec_bim import audit, botsingen as botsingen_mod, issues as issues_mod, woningen as woningen_mod
 
 
 def _gastpagina() -> None:
@@ -188,6 +188,20 @@ def botsing_trends(ronde: str) -> list[dict]:
 def botsing_naar_issue(botsing: str) -> dict:
 	_gastpagina()
 	return botsingen_mod.naar_issue(botsing)
+
+
+@frappe.whitelist(methods=["POST"])
+def woningen(map: str) -> dict:
+	"""De wijk van de uitbreiding Woningen: `{wijk, revisie, mag_wijzigen}`; `wijk` is leeg zolang er niets bewaard is."""
+	_gastpagina()
+	return woningen_mod.document(issues_mod.project_van(map))
+
+
+@frappe.whitelist(methods=["POST"])
+def woningen_bewaar(map: str, wijk, revisie: int = 0) -> dict:
+	"""Bewaart de hele wijk; `revisie` is de geladen revisie (foutcode `revisie_verouderd` als die achterloopt)."""
+	_gastpagina()
+	return woningen_mod.bewaar(issues_mod.project_van(map), _object(wijk), revisie)
 
 
 @frappe.whitelist(methods=["POST"])
