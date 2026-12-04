@@ -1,0 +1,66 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "OpenAEC BIM",
+ "owner": "Administrator",
+ "states": [],
+ "name": "BIM Uitbreiding",
+ "description": "De gegevens van een uitbreiding van de viewer voor een project, zoals de koppelingen van tekeningen of het assetregister, als één JSON-document met een revisie.",
+ "autoname": "format:{project}-{uitbreiding}",
+ "fields": [
+  {
+   "fieldname": "project",
+   "fieldtype": "Link",
+   "label": "Project",
+   "options": "BIM Project",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "uitbreiding",
+   "fieldtype": "Data",
+   "label": "Uitbreiding",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "revisie",
+   "fieldtype": "Int",
+   "label": "Revisie",
+   "default": "0",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "gegevens",
+   "fieldtype": "JSON",
+   "label": "Gegevens"
+  }
+ ],
+ "field_order": [
+  "project",
+  "uitbreiding",
+  "revisie",
+  "gegevens"
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 0
+}

@@ -4,8 +4,12 @@ import {
   type BimHost,
   type Coordinatie,
   type ElementProperties,
+  type DocumentInfo,
+  type Documenten,
   type ModelSource,
+  type Opgeslagen,
   type Project,
+  type UitbreidingsOpslag,
   type Woningen,
 } from "./BimHost";
 import type { WijkDocument } from "../extensions/woningen/wijk";
@@ -33,12 +37,24 @@ export class WerkplekHost implements BimHost {
   readonly coordinatie: Coordinatie;
   /** The neighbourhood of the housing extension, stored with the project on the customer site. */
   readonly woningen: Woningen;
+  /** The PDFs in the model folder; the guest page reads them from Storage with the user's session. */
+  readonly documenten: Documenten;
+  /** Data of the extensions, stored with the project on the customer site. */
+  readonly opslag: UitbreidingsOpslag;
 
   constructor(private readonly kanaal: WerkplekKanaal) {
     const vraag = <T>(soort: string, extra?: Record<string, unknown>) => this.vraag(soort, extra) as Promise<T>;
     this.woningen = {
       laad: () => vraag<WijkDocument>("bim.woningen"),
       bewaar: (wijk, revisie) => vraag<WijkDocument>("bim.woningen_bewaar", { wijk, revisie }),
+    };
+    this.documenten = {
+      lijst: () => vraag<DocumentInfo[]>("bim.documenten"),
+      laad: async (bron) => bytesVan(await this.vraag("bim.document_laad", { bron })),
+    };
+    this.opslag = {
+      laad: (uitbreiding) => vraag<Opgeslagen>("bim.uitbreiding", { uitbreiding }),
+      bewaar: (uitbreiding, gegevens, revisie) => vraag<Opgeslagen>("bim.uitbreiding_bewaar", { uitbreiding, gegevens, revisie }),
     };
     this.coordinatie = {
       instellingen: () => vraag<Extensions>("bim.instellingen"),
@@ -81,11 +97,7 @@ export class WerkplekHost implements BimHost {
   }
 
   async laad(bron: ModelSource, deel: string): Promise<ArrayBuffer> {
-    const antwoord = (await this.vraag("bim.laad", { bron, deel })) as { bytes?: unknown };
-    if (!(antwoord?.bytes instanceof ArrayBuffer)) {
-      throw new HostError(0, { error_code: "geen_bytes", melding: "De werkplek gaf geen bytes terug.", remedie: "" });
-    }
-    return antwoord.bytes;
+    return bytesVan(await this.vraag("bim.laad", { bron, deel }));
   }
 
   async eigenschappen(bron: ModelSource, globalids: string[]): Promise<Record<string, ElementProperties>> {
@@ -106,4 +118,12 @@ export class WerkplekHost implements BimHost {
       throw new HostError(0, { error_code: typeof code === "string" ? code : "werkplek", melding, remedie: "" });
     }
   }
+}
+
+function bytesVan(antwoord: unknown): ArrayBuffer {
+  const bytes = (antwoord as { bytes?: unknown } | null)?.bytes;
+  if (!(bytes instanceof ArrayBuffer)) {
+    throw new HostError(0, { error_code: "geen_bytes", melding: "De werkplek gaf geen bytes terug.", remedie: "" });
+  }
+  return bytes;
 }

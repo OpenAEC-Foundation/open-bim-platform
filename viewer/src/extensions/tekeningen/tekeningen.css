@@ -1,0 +1,199 @@
+/* The drawings extension. Colours, fonts and sizes come only from @openaec/design-tokens. */
+.tekeningen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-4);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tekeningen__kop,
+.tekeningen__acties,
+.tekeningen__stap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.tekeningen__staat {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.tekeningen__lijst,
+.tekeningen__lijst ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+
+.tekeningen__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--spacing-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-panel);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tekeningen__item[aria-pressed="true"] {
+  border-color: var(--theme-accent);
+  box-shadow: inset 3px 0 0 var(--theme-accent);
+}
+
+.tekeningen__naam {
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+.tekeningen__label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.tekeningen__label--ok {
+  color: var(--color-semantic-success);
+}
+
+.tekeningen__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding-top: var(--spacing-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.tekeningen__detail h3 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.tekeningen__stap {
+  padding: var(--spacing-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  border: 1px dashed var(--theme-accent);
+}
+
+.tekeningen__stap p {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.tekeningen__feiten {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--spacing-3);
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.tekeningen__feiten dt {
+  color: var(--color-text-muted);
+}
+
+.tekeningen__feiten dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tekeningen__vink {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-sm);
+}
+
+/* The sheet over or beside the 3D view. */
+.blad {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  touch-action: none;
+  cursor: grab;
+}
+
+.blad--kruis {
+  cursor: crosshair;
+}
+
+.blad__vel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 25%);
+  background: #fff;
+}
+
+.blad__doek,
+.blad__laag {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.blad__camera circle {
+  fill: var(--color-semantic-success);
+  stroke: #fff;
+}
+
+.blad__camera path {
+  fill: var(--color-semantic-success);
+  fill-opacity: 0.25;
+  stroke: var(--color-semantic-success);
+}
+
+.blad__kalibratie circle,
+.blad__kalibratie line {
+  fill: none;
+  stroke: var(--theme-accent);
+}
+
+.blad__kalibratie text,
+.blad__merk text {
+  fill: var(--color-text);
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  font-family: var(--font-family-base, sans-serif);
+}
+
+.blad__merk rect {
+  stroke: #fff;
+}
+
+.blad__merk--element rect {
+  fill: var(--theme-accent);
+}
+
+.blad__merk--asset rect {
+  fill: var(--color-semantic-info);
+}
+
+.blad__knoppen {
+  position: absolute;
+  top: var(--spacing-2);
+  right: var(--spacing-2);
+}
+
+.blad__laden {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}

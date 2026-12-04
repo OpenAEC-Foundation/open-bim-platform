@@ -54,6 +54,21 @@ body {
   display: block;
 }
 
+.viewer__3d {
+  position: absolute;
+  inset: 0;
+}
+
+/* An extension that wants its drawing next to the 3D view (a drawing and the model side by side). */
+.viewer__canvas--naast .viewer__extension {
+  right: 50%;
+  border-right: 1px solid var(--color-border);
+}
+
+.viewer__canvas--naast .viewer__3d {
+  left: 50%;
+}
+
 /* Where an extension shows its own drawing, over the 3D view; out of the way while it is empty. */
 .viewer__extension {
   position: absolute;
