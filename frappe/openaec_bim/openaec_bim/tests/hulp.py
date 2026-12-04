@@ -21,6 +21,7 @@ BIM_DOCTYPES = (
 	"BIM Reactie",
 	"BIM Standpunt",
 	"BIM Issue",
+	"BIM Uitbreiding",
 	"BIM Project",
 	"BIM Afgeleid",
 	"BIM Versiekoppeling",

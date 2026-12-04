@@ -1,0 +1,149 @@
+import type { BcfCamera, Vec3 } from "../../model/bcf";
+
+/**
+ * A drawing linked to the model, as in Dalux: two points picked on the sheet and the same two points in the model give
+ * a similarity (scale, rotation, shift) between the sheet and the plan of one level. Sheet coordinates are those of the
+ * PDF page at scale 1, from the top left with y down (PDF points); model coordinates are IFC world coordinates.
+ */
+
+export type Punt = [number, number];
+
+export type Paar = { blad: Punt; model: Punt };
+
+export type Koppeling = {
+  /** The storey of the model this drawing shows, as named in the model; only a label. */
+  verdieping: string | null;
+  /** Height of the floor of that level (IFC z), from the points picked in the model. */
+  hoogte: number;
+  punten: [Paar, Paar];
+  /** Show the drawing as a plane in the 3D view, at the height of its level. */
+  in3d: boolean;
+};
+
+/** What the extension keeps per project: the link per drawing, by file (it stays with a new version of the PDF). */
+export type TekeningenGegevens = { versie: 1; koppelingen: Record<string, Koppeling> };
+
+export const OOGHOOGTE = 1.6;
+/** One PDF point in metres. */
+const PUNT_IN_M = 0.0254 / 72;
+/** Two sheet points closer than this (PDF points) give no usable link. */
+const MIN_AFSTAND = 5;
+
+type C = [number, number];
+const sub = (a: C, b: C): C => [a[0] - b[0], a[1] - b[1]];
+const add = (a: C, b: C): C => [a[0] + b[0], a[1] + b[1]];
+const mul = (a: C, b: C): C => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+const div = (a: C, b: C): C => {
+  const n = b[0] * b[0] + b[1] * b[1];
+  return [(a[0] * b[0] + a[1] * b[1]) / n, (a[1] * b[0] - a[0] * b[1]) / n];
+};
+/** The sheet has y down, the plan y up. */
+const flip = ([u, v]: Punt): C => [u, -v];
+
+export type Transform = { naarModel(p: Punt): Punt; naarBlad(p: Punt): Punt; richtingNaarBlad(d: Punt): Punt; a: C; b: C };
+
+/** The similarity of a link, or null when the two sheet points (nearly) coincide. */
+export function transform(punten: [Paar, Paar]): Transform | null {
+  const [p, q] = punten;
+  const dq = sub(flip(q.blad), flip(p.blad));
+  if (Math.hypot(...dq) < MIN_AFSTAND) return null;
+  const dm = sub(q.model, p.model);
+  if (Math.hypot(...dm) < 1e-6) return null;
+  const a = div(dm, dq);
+  const b = sub(p.model, mul(a, flip(p.blad)));
+  return {
+    a,
+    b,
+    naarModel: (s) => add(mul(a, flip(s)), b),
+    naarBlad: (m) => flip(div(sub(m, b), a) as Punt) as Punt,
+    richtingNaarBlad: (d) => {
+      const r = flip(div(d, a) as Punt);
+      const n = Math.hypot(...r) || 1;
+      return [r[0] / n, r[1] / n];
+    },
+  };
+}
+
+/** The paper scale of a link (100 for 1:100), rounded to whole numbers. */
+export function schaal(t: Transform): number {
+  return Math.round(Math.hypot(...t.a) / PUNT_IN_M);
+}
+
+/** The angle between the sheet and the plan, in degrees (0 when north is up on the sheet). */
+export function draaiing(t: Transform): number {
+  const graden = (Math.atan2(t.a[1], t.a[0]) * 180) / Math.PI;
+  return Math.round(graden * 10) / 10;
+}
+
+/** Where the camera stands on the sheet and where it looks (a unit vector on the sheet). */
+export function cameraOpBlad(t: Transform, camera: BcfCamera): { punt: Punt; richting: Punt | null } {
+  const c = camera.perspective_camera;
+  const punt = t.naarBlad([c.camera_view_point.x, c.camera_view_point.y]);
+  const horizontaal: Punt = [c.camera_direction.x, c.camera_direction.y];
+  return { punt, richting: Math.hypot(...horizontaal) > 1e-3 ? t.richtingNaarBlad(horizontaal) : null };
+}
+
+/**
+ * A camera standing at a point of the sheet, at eye height above the level, looking level in the direction it looked
+ * before (as in Dalux: a click on the drawing walks you there). Without a direction it looks north on the sheet.
+ */
+export function cameraOpPunt(t: Transform, k: Koppeling, blad: Punt, vorige: BcfCamera | null): BcfCamera {
+  const [x, y] = t.naarModel(blad);
+  const d = vorige?.perspective_camera.camera_direction;
+  let richting: Punt = d && Math.hypot(d.x, d.y) > 1e-3 ? [d.x, d.y] : sub(t.naarModel([blad[0], blad[1] - 100]), [x, y]);
+  const n = Math.hypot(...richting) || 1;
+  richting = [richting[0] / n, richting[1] / n];
+  return {
+    perspective_camera: {
+      camera_view_point: { x, y, z: k.hoogte + OOGHOOGTE },
+      camera_direction: { x: richting[0], y: richting[1], z: 0 },
+      camera_up_vector: { x: 0, y: 0, z: 1 },
+      field_of_view: vorige?.perspective_camera.field_of_view ?? 60,
+      aspect_ratio: vorige?.perspective_camera.aspect_ratio ?? 1,
+    },
+  };
+}
+
+/** The link from four picked points: two on the sheet, two in the model (their mean height is the level). */
+export function maakKoppeling(blad: [Punt, Punt], model: [Vec3, Vec3], verdieping: string | null): Koppeling | null {
+  const punten: [Paar, Paar] = [
+    { blad: blad[0], model: [model[0][0], model[0][1]] },
+    { blad: blad[1], model: [model[1][0], model[1][1]] },
+  ];
+  if (!transform(punten)) return null;
+  return { verdieping, hoogte: (model[0][2] + model[1][2]) / 2, punten, in3d: false };
+}
+
+function punt(waarde: unknown): Punt | null {
+  return Array.isArray(waarde) && waarde.length === 2 && waarde.every((n) => typeof n === "number" && Number.isFinite(n))
+    ? [waarde[0], waarde[1]]
+    : null;
+}
+
+/** The stored data, with whatever does not fit the shape left out. */
+export function leesGegevens(waarde: unknown): TekeningenGegevens {
+  const uit: TekeningenGegevens = { versie: 1, koppelingen: {} };
+  const koppelingen = (waarde as { koppelingen?: unknown } | null)?.koppelingen;
+  if (!koppelingen || typeof koppelingen !== "object") return uit;
+  for (const [sleutel, k] of Object.entries(koppelingen as Record<string, unknown>)) {
+    const r = k as Partial<Record<keyof Koppeling, unknown>>;
+    const paren = Array.isArray(r.punten) ? r.punten : [];
+    const gelezen = paren.map((p) => ({ blad: punt(p?.blad), model: punt(p?.model) }));
+    if (gelezen.length !== 2 || gelezen.some((p) => !p.blad || !p.model)) continue;
+    const punten = gelezen as [Paar, Paar];
+    if (!transform(punten)) continue;
+    uit.koppelingen[sleutel] = {
+      verdieping: typeof r.verdieping === "string" ? r.verdieping : null,
+      hoogte: typeof r.hoogte === "number" && Number.isFinite(r.hoogte) ? r.hoogte : 0,
+      punten,
+      in3d: r.in3d === true,
+    };
+  }
+  return uit;
+}
+
+/** The storey whose name the file name of a drawing contains, the longest match first ("01" in "Plattegrond 01 ..."). */
+export function raadVerdieping(naam: string, verdiepingen: string[]): string | null {
+  const klein = naam.toLowerCase();
+  return [...verdiepingen].sort((a, b) => b.length - a.length).find((v) => klein.includes(v.toLowerCase())) ?? null;
+}

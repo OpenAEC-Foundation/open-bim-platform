@@ -53,8 +53,9 @@ def _bestand(bestand: str):
 	return doc
 
 
-def ifc_in_map(map_doc) -> list[tuple[dict, str]]:
-	"""(bestand, discipline) voor elk IFC-bestand in de map en haar submappen; discipline = submap op het eerste niveau."""
+def ifc_in_map(map_doc, extensie: str = ".ifc") -> list[tuple[dict, str]]:
+	"""(bestand, discipline) voor elk IFC-bestand (of elk bestand met deze extensie) in de map en haar submappen;
+	discipline = submap op het eerste niveau."""
 	gevonden = []
 	te_doen = [(map_doc.name, "")]
 	while te_doen:
@@ -66,7 +67,7 @@ def ifc_in_map(map_doc) -> list[tuple[dict, str]]:
 			order_by="naam asc",
 			ignore_permissions=True,
 		)
-		gevonden += [(b, discipline) for b in bestanden if (b.naam or "").lower().endswith(".ifc")]
+		gevonden += [(b, discipline) for b in bestanden if (b.naam or "").lower().endswith(extensie)]
 		for sub in frappe.get_all(
 			"Opslagmap",
 			filters={"bovenliggende": huidige, "verwijderd_op": ("is", "not set")},
@@ -95,6 +96,22 @@ def _model(bestand: dict, discipline: str, doc) -> dict:
 		"index": _json(doc.samenvatting) if klaar else None,
 		"koppeling": koppeling.naar(bestand.name, cint(bestand.huidige_versie)) if klaar else None,
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def documenten(map: str) -> list[dict]:
+	"""De PDF's in de modelmap en haar submappen (tekeningen, handleidingen), in de vorm van de viewer
+	(`DocumentInfo`); de gastpagina leest de bytes zelf uit Storage."""
+	map_doc = _modelmap(map)
+	return [
+		{
+			"bron": {"soort": "bestand", "sleutel": b.name, "versie": str(cint(b.huidige_versie))},
+			"naam": os.path.splitext(b.naam)[0],
+			"map": discipline,
+			"bytes": cint(b.grootte),
+		}
+		for b, discipline in ifc_in_map(map_doc, ".pdf")
+	]
 
 
 @frappe.whitelist(methods=["POST"])

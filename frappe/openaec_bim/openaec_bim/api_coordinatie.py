@@ -9,7 +9,7 @@ import json
 import frappe
 from frappe import _
 
-from openaec_bim import audit, botsingen as botsingen_mod, issues as issues_mod, woningen as woningen_mod
+from openaec_bim import audit, botsingen as botsingen_mod, issues as issues_mod, uitbreidingen as uitbreidingen_mod, woningen as woningen_mod
 
 
 def _gastpagina() -> None:
@@ -202,6 +202,22 @@ def woningen_bewaar(map: str, wijk, revisie: int = 0) -> dict:
 	"""Bewaart de hele wijk; `revisie` is de geladen revisie (foutcode `revisie_verouderd` als die achterloopt)."""
 	_gastpagina()
 	return woningen_mod.bewaar(issues_mod.project_van(map), _object(wijk), revisie)
+
+
+@frappe.whitelist(methods=["POST"])
+def uitbreiding(map: str, uitbreiding: str) -> dict:
+	"""De gegevens van een uitbreiding van de viewer (tekeningen, assets): `{gegevens, revisie, mag_wijzigen}`."""
+	_gastpagina()
+	return uitbreidingen_mod.document(issues_mod.project_van(map), uitbreiding)
+
+
+@frappe.whitelist(methods=["POST"])
+def uitbreiding_bewaar(map: str, uitbreiding: str, gegevens, revisie: int = 0) -> dict:
+	"""Bewaart de gegevens van een uitbreiding; `revisie` is de geladen revisie (foutcode `revisie_verouderd` als die
+	achterloopt). `gegevens` mag JSON-tekst zijn, zoals in een formulierverzoek."""
+	_gastpagina()
+	gegevens = json.loads(gegevens) if isinstance(gegevens, str) else gegevens
+	return uitbreidingen_mod.bewaar(issues_mod.project_van(map), uitbreiding, gegevens, revisie)
 
 
 @frappe.whitelist(methods=["POST"])

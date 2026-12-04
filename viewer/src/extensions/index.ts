@@ -1,6 +1,10 @@
 import type { ComponentType } from "react";
 import type { Object3D } from "three";
-import type { BimHost, ModelInfo } from "../host/BimHost";
+import type { BimHost, ModelInfo, ModelSource } from "../host/BimHost";
+import type { BcfCamera, Vec3 } from "../model/bcf";
+import type { Selection } from "../model/selection";
+import { assets } from "./assets";
+import { tekeningen } from "./tekeningen";
 import { woningen } from "./woningen";
 
 /**
@@ -19,6 +23,32 @@ export interface Overlay {
   opKlik(handler: ((id: string | null) => void) | null): void;
 }
 
+/** An element of the project, by file (ModelSource.sleutel) and GlobalId: it stays the same over versions. */
+export type Element = { bestand: string; globalid: string };
+
+/** What an extension may do with the models in the 3D view. */
+export interface Beeld {
+  /** The current camera (IFC world coordinates), or null while no model is in the view. */
+  camera(): BcfCamera | null;
+  naarCamera(camera: BcfCamera): void;
+  /** Called whenever the camera moved; null stops it. */
+  opCamera(handler: (() => void) | null): void;
+  /** The next click in the view gives the point on a model (IFC world coordinates) instead of selecting; null cancels. */
+  prikPunt(handler: ((punt: Vec3 | null) => void) | null): void;
+  /** Select an element and look at it; null clears the selection. */
+  selecteer(element: Element | null): void;
+  /** The middle of the elements that are in the view, in IFC world coordinates. */
+  midden(elementen: Element[]): Promise<Vec3 | null>;
+  /** Colour elements (CSS colours) until the next call; an empty list takes the colours away. */
+  kleur(groepen: { kleur: string; elementen: Element[] }[]): void;
+  /** The elements of these IFC classes in the models that are switched on. */
+  vanKlassen(klassen: string[]): Promise<(Element & { bron: ModelSource; klasse: string })[]>;
+  /** A point in IFC world coordinates in the coordinates of the scene, for objects shown with the overlay. */
+  naarDrie(punt: Vec3): Vec3;
+  /** The 3D view alone with the drawing area over it (the default), or the area and the view side by side. */
+  indeling(soort: "over" | "naast"): void;
+}
+
 export type ExtensionProps = {
   host: BimHost;
   modellen: ModelInfo[];
@@ -27,6 +57,9 @@ export type ExtensionProps = {
   hoofd: HTMLElement | null;
   /** Switch a model of the project on in the view (by ModelSource.sleutel). */
   modelAan(sleutel: string): void;
+  beeld: Beeld;
+  /** The element selected in the view. */
+  selectie: Selection | null;
 };
 
 export interface Extension {
@@ -37,7 +70,7 @@ export interface Extension {
   Panel: ComponentType<ExtensionProps>;
 }
 
-export const EXTENSIONS: Extension[] = [woningen];
+export const EXTENSIONS: Extension[] = [tekeningen, assets, woningen];
 
 export function extensionsFor(host: BimHost): Extension[] {
   return EXTENSIONS.filter((e) => e.beschikbaar(host));

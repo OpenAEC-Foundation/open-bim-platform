@@ -3,7 +3,7 @@ import * as FRAGS from "@thatopen/fragments";
 // The fragments worker comes from the bundle, never from a CDN.
 import workerUrl from "@thatopen/fragments/worker?url";
 import * as THREE from "three";
-import { fromBcfCamera, ifcToThree, toBcfCamera, type BcfCamera, type Vec3 } from "../model/bcf";
+import { fromBcfCamera, ifcToThree, threeToIfc, toBcfCamera, type BcfCamera, type Vec3 } from "../model/bcf";
 import { isolateRadius, type IsolateResult, type Size } from "./isolate";
 
 /** Ghost everything but the two elements of a clash; false only marks them and moves the camera. */
@@ -19,6 +19,18 @@ type World = OBC.SimpleWorld<OBC.SimpleScene, OBC.SimpleCamera, OBC.SimpleRender
 /** An element hit in the view: the engine key of its model part and its GlobalId. */
 export type Pick = { key: string; globalid: string };
 
+/** Elements in one colour (a CSS colour), for an extension that colours the model by its own data. */
+export type ColourGroup = { kleur: string; targets: Target[] };
+
+/** An element of a model part found by its IFC class. */
+export type ClassItem = { key: string; globalid: string; klasse: string };
+
+function byKey(targets: Target[]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const target of targets) for (const key of target.keys) map.set(key, [...(map.get(key) ?? []), target.globalid]);
+  return map;
+}
+
 /** The 3D view: That Open components with one world, holding fragments models by key (sourceKey + part). */
 export class FragmentsEngine {
   private readonly components = new OBC.Components();
@@ -28,6 +40,8 @@ export class FragmentsEngine {
   private readonly ghosted = new Set<string>();
   /** What an extension draws in the view next to the models (see `setOverlay`). */
   private overlay: THREE.Object3D | null = null;
+  /** The colours of an extension; they stay under the marking of the selection (see `highlightMany`). */
+  private groups: ColourGroup[] = [];
 
   constructor(private readonly container: HTMLElement) {
     const worlds = this.components.get(OBC.Worlds);
@@ -91,6 +105,7 @@ export class FragmentsEngine {
   /** Mark several elements at once (the elements of an issue, both sides of a clash); an empty list clears. */
   async highlightMany(targets: { keys: string[]; globalid: string }[]): Promise<void> {
     for (const model of this.fragments.list.values()) await model.resetHighlight();
+    await this.applyGroups();
     const material = this.markMaterial("--theme-accent");
     for (const target of targets) {
       for (const key of target.keys) {
@@ -173,6 +188,102 @@ export class FragmentsEngine {
     await this.focusThree(joint.getCenter(new THREE.Vector3()), isolateRadius([this.jointSize(boxes)]));
   }
 
+  /** Colour elements by group until the next call; an empty list takes the colours away. The selection stays marked. */
+  async colour(groups: ColourGroup[], selection: Target[]): Promise<void> {
+    this.groups = groups;
+    await this.highlightMany(selection);
+  }
+
+  private async applyGroups(): Promise<void> {
+    for (const group of this.groups) {
+      const material: FRAGS.MaterialDefinition = {
+        color: new THREE.Color(group.kleur),
+        renderedFaces: FRAGS.RenderedFaces.TWO,
+        opacity: 1,
+        transparent: false,
+      };
+      for (const [key, guids] of byKey(group.targets)) {
+        const model = this.fragments.list.get(key);
+        const ids = ((await model?.getLocalIdsByGuids(guids)) ?? []).filter((id): id is number => id != null);
+        if (model && ids.length) await model.highlight(ids, material);
+      }
+    }
+  }
+
+  /** The elements of the given IFC classes (upper case, as `IFCAIRTERMINAL`) in all loaded parts. */
+  async itemsOfClasses(classes: string[]): Promise<ClassItem[]> {
+    if (!classes.length) return [];
+    const pattern = new RegExp(`^(${classes.map((c) => c.toUpperCase().replace(/[^A-Z0-9_]/g, "")).join("|")})$`);
+    const found: ClassItem[] = [];
+    for (const [key, model] of this.fragments.list) {
+      const perClass = await model.getItemsOfCategories([pattern]);
+      for (const [klasse, ids] of Object.entries(perClass)) {
+        const guids = await model.getGuidsByLocalIds(ids);
+        for (const globalid of guids) if (globalid) found.push({ key, globalid, klasse });
+      }
+    }
+    return found;
+  }
+
+  /** The middle of the joint box of elements, in IFC world coordinates; null when none is in the view. */
+  async centre(targets: Target[]): Promise<Vec3 | null> {
+    const boxes: THREE.Box3[] = [];
+    for (const target of targets) {
+      for (const key of target.keys) {
+        const model = this.fragments.list.get(key);
+        const [id] = (await model?.getLocalIdsByGuids([target.globalid])) ?? [];
+        const box = model && id != null ? await model.getMergedBox([id]) : null;
+        if (box && !box.isEmpty()) boxes.push(box);
+      }
+    }
+    if (!boxes.length) return null;
+    const c = boxes.reduce((all, box) => all.union(box), new THREE.Box3()).getCenter(new THREE.Vector3());
+    return threeToIfc([c.x, c.y, c.z], this.basis());
+  }
+
+  /**
+   * The point of a model surface under a point of the screen, in IFC world coordinates. Rooms (IfcSpace) are looked
+   * through: whoever points at a floor means the floor, not the volume of the room above it.
+   */
+  async pickPoint(clientX: number, clientY: number): Promise<Vec3 | null> {
+    const renderer = this.world.renderer;
+    if (!renderer || this.fragments.list.size === 0) return null;
+    const data = { camera: this.world.camera.three, mouse: new THREE.Vector2(clientX, clientY), dom: renderer.three.domElement };
+    let nearest: FRAGS.RaycastResult | null = null;
+    for (const model of this.fragments.list.values()) {
+      const rooms = new Set(Object.values(await model.getItemsOfCategories([/^IFCSPACE$/])).flat());
+      for (const hit of (await model.raycastAll(data)) ?? []) {
+        if (!rooms.has(hit.localId) && (!nearest || hit.distance < nearest.distance)) nearest = hit;
+      }
+    }
+    return nearest ? threeToIfc([nearest.point.x, nearest.point.y, nearest.point.z], this.basis()) : null;
+  }
+
+  /** A point in IFC world coordinates in the coordinates of the scene (for the objects of an extension). */
+  toThree(p: Vec3): Vec3 {
+    return ifcToThree(p, this.basis());
+  }
+
+  /** Called whenever the camera moved (at most once a frame); null stops it. */
+  onCamera(handler: (() => void) | null): void {
+    const controls = this.world.camera.controls;
+    if (this.cameraListener) controls.removeEventListener("update", this.cameraListener);
+    this.cameraListener = null;
+    if (!handler) return;
+    let queued = false;
+    this.cameraListener = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        handler();
+      });
+    };
+    controls.addEventListener("update", this.cameraListener);
+  }
+
+  private cameraListener: (() => void) | null = null;
+
   /** Back to the normal view: full opacity everywhere and no marking. */
   async clearIsolation(): Promise<void> {
     await this.resetMarks();
@@ -187,6 +298,7 @@ export class FragmentsEngine {
     }
     this.ghosted.clear();
     for (const model of this.fragments.list.values()) await model.resetHighlight();
+    await this.applyGroups();
   }
 
   private jointSize(boxes: THREE.Box3[]): Size {

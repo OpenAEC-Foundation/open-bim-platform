@@ -39,7 +39,7 @@ describe("storage of the neighbourhood", () => {
   });
 
   it("the extension is offered by a host that stores the neighbourhood", () => {
-    expect(extensionsFor(new LocalHost("http://x")).map((e) => e.id)).toEqual(["woningen"]);
+    expect(extensionsFor(new LocalHost("http://x")).map((e) => e.id)).toEqual(["tekeningen", "assets", "woningen"]);
     const zonder = { project: vi.fn(), laad: vi.fn(), eigenschappen: vi.fn() };
     expect(extensionsFor(zonder)).toEqual([]);
   });
@@ -55,5 +55,43 @@ describe("the plan view", () => {
     expect(beeld.cy).toBeCloseTo(12);
     // 21.6 m wide and 24 m deep with 16 m around it: the height decides.
     expect(beeld.schaal).toBeCloseTo(600 / 40);
+  });
+});
+
+describe("documents and the storage of extensions", () => {
+  it("locally: /lokaal/documenten, /lokaal/document and /lokaal/uitbreidingen/<id>", async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request, _init?: RequestInit) =>
+      String(url).includes("/lokaal/document?") ? new Response(new Uint8Array([1, 2])) : new Response(JSON.stringify({ gegevens: null, revisie: 2 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const host = new LocalHost("http://x");
+    await host.documenten.lijst();
+    const bytes = await host.documenten.laad({ soort: "bestand", sleutel: "T/a b.pdf", versie: "0123456789ab" });
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([1, 2]));
+    expect((await host.opslag.laad("assets")).revisie).toBe(2);
+    await host.opslag.bewaar("assets", { assets: [] }, 2);
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method ?? "GET"])).toEqual([
+      ["http://x/lokaal/documenten", "GET"],
+      ["http://x/lokaal/document?sleutel=T%2Fa+b.pdf&versie=0123456789ab", "GET"],
+      ["http://x/lokaal/uitbreidingen/assets", "GET"],
+      ["http://x/lokaal/uitbreidingen/assets", "PUT"],
+    ]);
+    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({ gegevens: { assets: [] }, revisie: 2 });
+  });
+
+  it("in the workspace: bim.documenten, bim.document_laad, bim.uitbreiding and bim.uitbreiding_bewaar", async () => {
+    const bron = { soort: "bestand" as const, sleutel: "f1", versie: "2" };
+    const vraag = vi.fn(async (soort: string) => (soort === "bim.document_laad" ? { bytes: new Uint8Array([5]).buffer } : { gegevens: null, revisie: 0 }));
+    const host = new WerkplekHost({ vraag });
+    await host.documenten.lijst();
+    expect(new Uint8Array(await host.documenten.laad(bron))).toEqual(new Uint8Array([5]));
+    await host.opslag.laad("tekeningen");
+    await host.opslag.bewaar("tekeningen", { koppelingen: {} }, 0);
+    expect(vraag.mock.calls).toEqual([
+      ["bim.documenten", undefined],
+      ["bim.document_laad", { bron }],
+      ["bim.uitbreiding", { uitbreiding: "tekeningen" }],
+      ["bim.uitbreiding_bewaar", { uitbreiding: "tekeningen", gegevens: { koppelingen: {} }, revisie: 0 }],
+    ]);
   });
 });

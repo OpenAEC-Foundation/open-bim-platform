@@ -85,6 +85,28 @@ export interface BimHost {
   readonly coordinatie?: Coordinatie;
   /** The housing extension: the neighbourhood of the project, with its house types and options. */
   readonly woningen?: Woningen;
+  /** The PDF documents in the model folder (drawings, manuals), next to the models. */
+  readonly documenten?: Documenten;
+  /** Data that extensions keep per project (the drawing links, the asset register). */
+  readonly opslag?: UitbreidingsOpslag;
+}
+
+/** A PDF in the model folder; `map` is the subfolder on the first level, like the discipline of a model. */
+export type DocumentInfo = { bron: ModelSource; naam: string; map: string; bytes: number };
+
+export interface Documenten {
+  lijst(): Promise<DocumentInfo[]>;
+  laad(bron: ModelSource): Promise<ArrayBuffer>;
+}
+
+/** What an extension saved for the project; `gegevens` is null while nothing was saved yet. */
+export type Opgeslagen = { gegevens: unknown; revisie: number };
+
+/** Storage per extension and project, with the same revision lock as the neighbourhood of Woningen. */
+export interface UitbreidingsOpslag {
+  laad(uitbreiding: string): Promise<Opgeslagen>;
+  /** HostError `revisie_verouderd` when someone else saved since `revisie` was loaded. */
+  bewaar(uitbreiding: string, gegevens: unknown, revisie: number): Promise<Opgeslagen>;
 }
 
 /** Storage of the neighbourhood of the open project (one per model folder). */
