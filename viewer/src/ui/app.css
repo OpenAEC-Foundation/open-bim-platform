@@ -54,6 +54,17 @@ body {
   display: block;
 }
 
+/* Where an extension shows its own drawing, over the 3D view; out of the way while it is empty. */
+.viewer__extension {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.viewer__extension:empty {
+  display: none;
+}
+
 .viewer__empty {
   position: absolute;
   inset: 0;

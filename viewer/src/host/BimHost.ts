@@ -1,3 +1,4 @@
+import type { Wijk, WijkDocument } from "../extensions/woningen/wijk";
 import type {
   Clash,
   ClashCheck,
@@ -82,6 +83,16 @@ export interface BimHost {
   eigenschappen(bron: ModelSource, globalids: string[]): Promise<Record<string, ElementProperties>>;
   /** Issues (BCF 3.0) and clash rounds; only in the SuperCloud, where they are stored per project. */
   readonly coordinatie?: Coordinatie;
+  /** The housing extension: the neighbourhood of the project, with its house types and options. */
+  readonly woningen?: Woningen;
+}
+
+/** Storage of the neighbourhood of the open project (one per model folder). */
+export interface Woningen {
+  /** `wijk` is null while nothing was saved yet. */
+  laad(): Promise<WijkDocument>;
+  /** Saves the whole neighbourhood; `revisie` is the one that was loaded (HostError `revisie_verouderd` when someone else saved since). */
+  bewaar(wijk: Wijk, revisie: number): Promise<WijkDocument>;
 }
 
 /** Issues and clashes of the open project (the model folder of the page). */

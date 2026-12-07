@@ -208,6 +208,32 @@ def test_eigenschappen_unknown_model(local):
     assert r.status_code == 404 and r.json()["error_code"] == "model_onbekend"
 
 
+def test_woningen_saved_in_the_project_folder(local):
+    assert local.client.get("/lokaal/woningen").json() == {"wijk": None, "revisie": 0, "mag_wijzigen": True}
+    wijk = {"versie": 1, "naam": "De Hoef", "types": [{"id": "rij"}], "kavels": [{"id": "k1", "type": "rij"}]}
+    r = local.client.put("/lokaal/woningen", json={"wijk": wijk, "revisie": 0})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"wijk": wijk, "revisie": 1, "mag_wijzigen": True}
+    assert (local.root / "woningen.json").is_file()
+    assert local.client.get("/lokaal/woningen").json()["wijk"] == wijk
+    # No model: the file is not an IFC.
+    assert models(local) == {}
+
+
+def test_woningen_refuses_an_old_revision_and_bad_data(local):
+    assert local.client.put("/lokaal/woningen", json={"wijk": {"naam": "A"}, "revisie": 0}).status_code == 200
+    old = local.client.put("/lokaal/woningen", json={"wijk": {"naam": "B"}, "revisie": 0})
+    assert old.status_code == 409 and old.json()["error_code"] == "revisie_verouderd"
+    assert local.client.get("/lokaal/woningen").json()["wijk"] == {"naam": "A"}
+    bad = local.client.put("/lokaal/woningen", json={"wijk": {"kavels": "geen lijst"}, "revisie": 1})
+    assert bad.status_code == 422 and bad.json()["error_code"] == "wijk_ongeldig"
+    many = local.client.put("/lokaal/woningen", json={"wijk": {"kavels": [{}] * 2001}, "revisie": 1})
+    assert many.status_code == 422
+    big = local.client.put("/lokaal/woningen", json={"wijk": {"naam": "x" * (2 * 1024 * 1024)}, "revisie": 1})
+    assert big.status_code == 413 and big.json()["error_code"] == "wijk_te_groot"
+    assert local.client.put("/lokaal/woningen", json={"wijk": [], "revisie": 1}).status_code == 422
+
+
 def test_cli_lokaal(monkeypatch, tmp_path):
     calls = {}
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: calls.update(kwargs, app=app))
