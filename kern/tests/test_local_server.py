@@ -234,6 +234,44 @@ def test_woningen_refuses_an_old_revision_and_bad_data(local):
     assert local.client.put("/lokaal/woningen", json={"wijk": [], "revisie": 1}).status_code == 422
 
 
+def test_documenten_lists_and_serves_pdfs(local, ifc_small):
+    (local.root / "Tekeningen").mkdir()
+    (local.root / "Tekeningen" / "A-100 Plattegrond.pdf").write_bytes(b"%PDF-1.4 een")
+    (local.root / ".verborgen").mkdir()
+    (local.root / ".verborgen" / "x.pdf").write_bytes(b"%PDF")
+    add_model(local, "model.ifc", ifc_small)
+    lijst = local.client.get("/lokaal/documenten").json()
+    assert [(d["bron"]["sleutel"], d["naam"], d["map"], d["bytes"]) for d in lijst] == [
+        ("Tekeningen/A-100 Plattegrond.pdf", "A-100 Plattegrond", "Tekeningen", 12)
+    ]
+    bron = lijst[0]["bron"]
+    r = local.client.get("/lokaal/document", params={"sleutel": bron["sleutel"], "versie": bron["versie"]})
+    assert r.status_code == 200 and r.content == b"%PDF-1.4 een"
+    oud = local.client.get("/lokaal/document", params={"sleutel": bron["sleutel"], "versie": "0" * 12})
+    assert oud.status_code == 409 and oud.json()["error_code"] == "versie_onbekend"
+    ifc = local.client.get("/lokaal/document", params={"sleutel": "model.ifc", "versie": "0" * 12})
+    assert ifc.status_code == 404 and ifc.json()["error_code"] == "document_onbekend"
+    buiten = local.client.get("/lokaal/document", params={"sleutel": "../x.pdf", "versie": "0" * 12})
+    assert buiten.status_code == 400
+
+
+def test_uitbreidingen_saved_with_a_revision(local):
+    assert local.client.get("/lokaal/uitbreidingen/assets").json() == {"gegevens": None, "revisie": 0}
+    r = local.client.put("/lokaal/uitbreidingen/assets", json={"gegevens": {"assets": [1]}, "revisie": 0})
+    assert r.status_code == 200 and r.json() == {"gegevens": {"assets": [1]}, "revisie": 1}
+    assert (local.root / ".uitbreidingen" / "assets.json").is_file()
+    oud = local.client.put("/lokaal/uitbreidingen/assets", json={"gegevens": {}, "revisie": 0})
+    assert oud.status_code == 409 and oud.json()["error_code"] == "revisie_verouderd"
+    assert local.client.get("/lokaal/uitbreidingen/assets").json()["gegevens"] == {"assets": [1]}
+    assert local.client.get("/lokaal/uitbreidingen/tekeningen").json()["revisie"] == 0
+    fout = local.client.put("/lokaal/uitbreidingen/Niet..goed", json={"gegevens": {}, "revisie": 0})
+    assert fout.status_code == 422 and fout.json()["error_code"] == "uitbreiding_ongeldig"
+    groot = local.client.put("/lokaal/uitbreidingen/assets", json={"gegevens": "x" * (4 * 1024 * 1024), "revisie": 1})
+    assert groot.status_code == 413
+    # Not a model, not a document.
+    assert models(local) == {} and local.client.get("/lokaal/documenten").json() == []
+
+
 def test_cli_lokaal(monkeypatch, tmp_path):
     calls = {}
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: calls.update(kwargs, app=app))

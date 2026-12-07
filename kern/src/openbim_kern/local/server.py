@@ -44,6 +44,10 @@ WONINGEN = "woningen.json"
 MAX_WONINGEN_BYTES = 2 * 1024 * 1024
 MAX_KAVELS = 2000
 MAX_TYPES = 100
+# Data of the other extensions, one file each in a folder that the model listing skips (it starts with a dot).
+UITBREIDINGEN = ".uitbreidingen"
+MAX_UITBREIDING_BYTES = 4 * 1024 * 1024
+_UITBREIDING = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 
 
 def derived_rel(sleutel: str, versie: str) -> str:
@@ -51,15 +55,16 @@ def derived_rel(sleutel: str, versie: str) -> str:
     return f"{DERIVED}/{sleutel}/{versie}/{CONVERTER_VERSION}"
 
 
-def model_files(root: Path) -> list[Path]:
-    """The IFC models in a project folder, in a stable order; folders and files starting with a dot are skipped."""
+def model_files(root: Path, suffix: str = ".ifc") -> list[Path]:
+    """The IFC models (or other files by suffix) in a project folder, in a stable order; folders and files starting
+    with a dot are skipped."""
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         found.extend(
             Path(dirpath) / name
             for name in sorted(filenames)
-            if name.lower().endswith(".ifc") and not name.startswith(".")
+            if name.lower().endswith(suffix) and not name.startswith(".")
         )
     return found
 
@@ -83,6 +88,13 @@ class WoningenIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     wijk: dict[str, Any]
+    revisie: int = Field(ge=0)
+
+
+class UitbreidingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gegevens: Any
     revisie: int = Field(ge=0)
 
 
@@ -150,6 +162,7 @@ class _Project:
         )
         self.hashes = _Hashes()
         self.woningen_lock = threading.Lock()
+        self.uitbreidingen_lock = threading.Lock()
 
     # Paths
 
@@ -237,6 +250,40 @@ class _Project:
             "delen": [{"naam": d["naam"], "bytes": d["bytes"]} for d in index["delen"]] if index else [],
             "index": index,
         }
+
+    # Documents
+
+    def document_files(self) -> list[Path]:
+        return model_files(self.root, ".pdf")
+
+    def document(self, path: Path) -> dict[str, Any]:
+        sleutel = self.key(path)
+        parts = PurePosixPath(sleutel).parts
+        return {
+            "bron": {"soort": "bestand", "sleutel": sleutel, "versie": self.hashes.sha256(path)[:12]},
+            "naam": path.stem,
+            "map": parts[0] if len(parts) > 1 else "",
+            "bytes": path.stat().st_size,
+        }
+
+    def document_path(self, sleutel: str, versie: str) -> Path:
+        """A PDF of the folder in exactly this version: an older version is gone locally (Storage keeps them)."""
+        path = self.resolve(sleutel)
+        if not path.is_file() or path not in self.document_files():
+            raise KernError(
+                "document_onbekend",
+                f"Er is geen document '{sleutel}' in de projectmap.",
+                "Gebruik een bron uit GET /lokaal/documenten.",
+                404,
+            )
+        if self.hashes.sha256(path)[:12] != versie:
+            raise KernError(
+                "versie_onbekend",
+                f"Versie {versie} van {sleutel} is er niet meer; de map heeft een nieuwere.",
+                "Haal de lijst opnieuw op met GET /lokaal/documenten.",
+                409,
+            )
+        return path
 
     def queue_conversions(self) -> list[dict[str, str]]:
         """Queue an omzetten job for every model without derived data and without a job in progress."""
@@ -333,6 +380,23 @@ def check_wijk(wijk: dict[str, Any]) -> bytes:
     data = json.dumps(wijk, ensure_ascii=False).encode()
     if len(data) > MAX_WONINGEN_BYTES:
         raise KernError("wijk_te_groot", "De wijk is groter dan 2 MB.", "Verwijder kavels of woningtypes.", 413)
+    return data
+
+
+def check_uitbreiding(uitbreiding: str, gegevens: Any) -> bytes:
+    """The data of an extension as JSON bytes, or a refusal for an unknown name or more than 4 MB."""
+    if not _UITBREIDING.fullmatch(uitbreiding):
+        raise KernError(
+            "uitbreiding_ongeldig",
+            f"'{uitbreiding}' is geen geldige naam van een uitbreiding.",
+            "Gebruik kleine letters, cijfers, '-' en '_', hoogstens 40 tekens.",
+            422,
+        )
+    data = json.dumps(gegevens, ensure_ascii=False).encode()
+    if len(data) > MAX_UITBREIDING_BYTES:
+        raise KernError(
+            "gegevens_te_groot", "De gegevens van de uitbreiding zijn groter dan 4 MB.", "Verwijder oude regels.", 413
+        )
     return data
 
 
@@ -449,6 +513,44 @@ def create_local_app(root: Path, kern_url: str, kern_key: str, poort: int = 8740
             stored = {"revisie": revisie + 1, "wijk": invoer.wijk}
             _write_atomic(project.root / WONINGEN, json.dumps(stored, ensure_ascii=False, indent=1).encode())
         return {**stored, "mag_wijzigen": True}
+
+    @app.get("/lokaal/documenten")
+    def get_documenten() -> list[dict[str, Any]]:
+        return [project.document(path) for path in project.document_files()]
+
+    @app.get("/lokaal/document")
+    def get_document(sleutel: str, versie: str) -> FileResponse:
+        return FileResponse(project.document_path(sleutel, versie), media_type="application/pdf")
+
+    def read_uitbreiding(uitbreiding: str) -> dict[str, Any]:
+        check_uitbreiding(uitbreiding, None)
+        path = project.root / UITBREIDINGEN / f"{uitbreiding}.json"
+        if not path.is_file():
+            return {"gegevens": None, "revisie": 0}
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        return {"gegevens": stored.get("gegevens"), "revisie": int(stored.get("revisie", 0))}
+
+    @app.get("/lokaal/uitbreidingen/{uitbreiding}")
+    def get_uitbreiding(uitbreiding: str) -> dict[str, Any]:
+        return read_uitbreiding(uitbreiding)
+
+    @app.put("/lokaal/uitbreidingen/{uitbreiding}")
+    def put_uitbreiding(uitbreiding: str, invoer: UitbreidingIn) -> dict[str, Any]:
+        check_uitbreiding(uitbreiding, invoer.gegevens)
+        with project.uitbreidingen_lock:
+            revisie = read_uitbreiding(uitbreiding)["revisie"]
+            if invoer.revisie != revisie:
+                raise KernError(
+                    "revisie_verouderd",
+                    f"De gegevens zijn intussen opgeslagen (revisie {revisie}, niet {invoer.revisie}).",
+                    "Laad ze opnieuw en breng de wijziging nog eens aan.",
+                    409,
+                )
+            stored = {"revisie": revisie + 1, "gegevens": invoer.gegevens}
+            folder = project.root / UITBREIDINGEN
+            folder.mkdir(exist_ok=True)
+            _write_atomic(folder / f"{uitbreiding}.json", json.dumps(stored, ensure_ascii=False, indent=1).encode())
+        return stored
 
     @app.post("/lokaal/eigenschappen")
     def post_eigenschappen(invoer: LokaalEigenschappenIn) -> JSONResponse:

@@ -1,7 +1,13 @@
-# Uitbreidingen en de eerste: Woningen
+# Uitbreidingen: Tekeningen, Assets en Woningen
 
 Een uitbreiding is een toepassing bovenop het platform met een eigen tabblad naast Eigenschappen, Issues en Botsingen
-(issue 9, laag 4). De eerste is **Woningen**: een wijk ontwerpen, per kavel een woningtype kiezen en bij dat type de opties.
+(issue 9, laag 4). Er zijn er drie:
+
+- **Tekeningen**: de PDF's van de modelmap naast het model, gekoppeld aan een verdieping, zoals in Dalux.
+- **Assets**: een assetregister op het model, met onderhoud, conditie, meldingen en documenten (issue 10).
+- **Woningen**: een wijk ontwerpen, per kavel een woningtype kiezen en bij dat type de opties.
+
+Wat Dalux heeft en wat het platform daarvan heeft, staat in [de vergelijking met Dalux](dalux.md).
 
 ## Uitbreidingen in de viewer
 
@@ -10,14 +16,93 @@ Een uitbreiding is een toepassing bovenop het platform met een eigen tabblad naa
 
 | Wat | Waarvoor |
 |---|---|
-| `host` | de hostlaag; eigen gegevens bewaart een uitbreiding via een eigen deel daarvan (`host.woningen`) |
+| `host` | de hostlaag; eigen gegevens bewaart een uitbreiding via `host.opslag` (zie Opslag per uitbreiding) of een eigen deel (`host.woningen`), PDF's komen uit `host.documenten` |
 | `modellen` | de modellen van het project |
 | `overlay` | eigen three.js-objecten in het 3D-beeld tonen (`toon`), de camera erop richten (`passend`) en horen welk object een klik raakte (`opKlik`, op `userData.overlayId`) |
 | `hoofd` | het vlak over het 3D-beeld, voor een eigen tekening (via een portal) |
 | `modelAan(sleutel)` | een model van het project aanzetten in het beeld |
+| `beeld` | wat een uitbreiding met de modellen mag: de camera lezen, zetten en volgen, een punt op een model laten aanklikken (`prikPunt`), een element selecteren, het midden van elementen, elementen kleuren, elementen per IFC-klasse opzoeken, en de indeling: het vlak over het 3D-beeld of ernaast (`indeling("naast")`) |
+| `selectie` | het element dat in het beeld geselecteerd is |
 
 De uitbreidingen zijn nu meegebouwd in de viewer. Een eigen frame per uitbreiding, een openbare API en gebeurtenissen
 (lagen 1 tot en met 3 van issue 9) zijn er nog niet.
+
+## Opslag per uitbreiding
+
+Een uitbreiding bewaart haar gegevens als één JSON-document per project, met dezelfde revisie als de wijk van Woningen:
+wie verouderd bewaart, krijgt `revisie_verouderd` en de viewer biedt opnieuw laden aan. De viewer bewaart zelf, kort na
+elke wijziging (`viewer/src/extensions/opslag.ts`).
+
+| Waar | Lezen | Bewaren | Opslag |
+|---|---|---|---|
+| Lokaal | `GET /lokaal/uitbreidingen/<id>` | `PUT /lokaal/uitbreidingen/<id>` met `{gegevens, revisie}` | `.uitbreidingen/<id>.json` in de projectmap |
+| SuperCloud | `openaec_bim.api_coordinatie.uitbreiding(map, uitbreiding)` | `…uitbreiding_bewaar(map, uitbreiding, gegevens, revisie)` | DocType `BIM Uitbreiding`, één per project en uitbreiding |
+| Werkplek | `bim.uitbreiding {uitbreiding}` | `bim.uitbreiding_bewaar {uitbreiding, gegevens, revisie}` | via de gastpagina |
+
+Een id bestaat uit kleine letters, cijfers, `-` en `_` (hoogstens 40 tekens); hoogstens 4 MB per document. In de
+SuperCloud leest wie de modelmap mag lezen en bewaart wie erin mag schrijven; in het auditlog komt per bewaring een regel
+`<id> bewaard` met de revisie en de grootte.
+
+De PDF's van de modelmap (ook in submappen) komen uit `GET /lokaal/documenten` en `GET /lokaal/document?sleutel&versie`,
+in de SuperCloud uit `openaec_bim.api.documenten(map)`, en in de werkplek uit `bim.documenten` en `bim.document_laad {bron}`.
+De bytes haalt de gastpagina met `openaec_bim.api.document_adres(bestand, versie)`: een kortlevend leesadres, alleen voor
+een PDF met leesrecht, zoals bij de delen van een model (de werkplek-app opent zelf geen bestanden).
+
+## Tekeningen
+
+![Een plattegrond naast het model, met de camera en de assets op de tekening](schermen/tekeningen-naast-model.jpg)
+
+- **Tekeningen van de modelmap.** Elke PDF in de modelmap of een submap is een tekening, gegroepeerd per submap. Een
+  tekening opent links naast het 3D-beeld; slepen verschuift, scrollen zoomt.
+- **Koppelen aan het model**, zoals in Dalux: klik een punt op de tekening en daarna hetzelfde punt in het model, twee
+  keer. Daaruit volgen de schaal, de draaiing en de verschuiving tussen tekening en plattegrond, en het vloerpeil (de
+  hoogte van de aangeklikte punten). Ruimtes (IfcSpace) zitten bij het aanklikken niet in de weg. Het paneel toont de
+  schaal (1:100) als controle. De verdieping raadt de viewer uit de bestandsnaam; je kiest hem ook zelf.
+- **Rondlopen vanaf de tekening.** Een groene stip met een kijkhoek toont waar de camera staat en waarheen hij kijkt, en
+  volgt elke beweging. Een klik op de tekening zet de camera daar op ooghoogte (1,6 m boven het vloerpeil), met dezelfde
+  kijkrichting.
+- **Het model op de tekening.** Het geselecteerde element staat als ruit op de tekening, als het op die verdieping ligt.
+  Met **Assets op de tekening tonen** staan ook de assets van het register erop, met hun code.
+- **De tekening in 3D.** Met **Tekening in 3D tonen** ligt de tekening als vlak op het vloerpeil in het model.
+- Een koppeling hoort bij het bestand, niet bij de versie: een nieuwe revisie van de PDF houdt haar koppeling.
+
+![De tekening als vlak in het model](schermen/tekeningen-in-3d.jpg)
+
+Gegevens (`viewer/src/extensions/tekeningen/koppeling.ts`), onder de id `tekeningen`:
+
+    {"versie": 1, "koppelingen": {"<sleutel van de PDF>": {
+       "verdieping": "01 eerste verdieping", "hoogte": 3.2, "in3d": false,
+       "punten": [{"blad": [u, v], "model": [x, y]}, {"blad": [u, v], "model": [x, y]}]}}}
+
+`blad` is in PDF-punten vanaf linksboven, `model` in IFC-wereldcoördinaten.
+
+## Assets
+
+![Het assetregister, met het model gekleurd op staat](schermen/assets-register.jpg)
+
+- **Overnemen uit het model.** Kies welke soorten elementen assets worden, per categorie met haar IFC-klassen
+  (luchtbehandeling, verwarming, luchtroosters, verlichting, elektra, brandveiligheid, sanitair, liften en deuren,
+  ruimtes). Elementen die al een asset hebben, blijven zoals ze zijn. Merk en type komen uit
+  `Pset_ManufacturerTypeInformation`, serienummer en installatiedatum uit `Pset_ManufacturerOccurrence`, de garantie uit
+  `Pset_Warranty`, de verdieping uit het model. Een code krijgt het voorvoegsel van de categorie (LBK-01, LR-02).
+- **Of één element.** Selecteer een element in het beeld; heeft het nog geen asset, dan maakt **Maak asset** er een.
+- **Onderhoud.** Elke categorie heeft een interval in maanden, dat elke asset van die categorie meekrijgt (zoals de
+  onderhoudstaken per product in Dalux Handover). Het volgende onderhoud is het interval na het laatst vastgelegde
+  onderhoud, of na de installatie.
+- **Staat.** Per asset: storing (een open melding of status storing), onderhoud achterstallig, onderhoud binnenkort
+  (binnen 30 dagen), in orde, onderhoud onbekend (een interval zonder datum) of buiten bedrijf. Bovenaan staan de aantallen
+  per staat, die ook filteren; het model kleurt op staat.
+- **Per asset**: code, naam, categorie, status, merk, type, serienummer, verdieping, installatiedatum, garantie, interval,
+  conditie volgens NEN 2767 (1 tot 6), meldingen (melden en afhandelen), het onderhoudslogboek, gekoppelde documenten uit de
+  modelmap (handleidingen, keuringen) en notities. Een klik op een asset selecteert haar element; een klik op een element
+  opent zijn asset.
+- **Exporteren** naar CSV, met puntkomma's zoals Nederlandse spreadsheets verwachten.
+
+![Een asset met een open melding](schermen/assets-detail.jpg)
+
+Een asset hangt aan haar element met het bestand en de GlobalId, dus niet aan een versie: in een nieuwe versie van het
+model met dezelfde GlobalIds staat ze nog bij hetzelfde element. Gegevens (`viewer/src/extensions/assets/register.ts`),
+onder de id `assets`: `{"versie": 1, "categorieen": [...], "assets": [...]}`, hoogstens 5000 assets.
 
 ## Woningen
 
@@ -81,3 +166,13 @@ die twee nog doorgeven aan de API.
 - De wijk heeft een eigen assenstelsel, los van de coördinaten van de modellen.
 - Geen kopersomgeving: wie de modelmap mag lezen, ziet alle kavels en kopers.
 - Straten, groen en water tekenen kan nog niet.
+
+## Nog niet, voor Tekeningen en Assets
+
+- **De werkplek.** De gastpagina van de werkplek (in `openaec-bench`) geeft de berichten door vanaf de versie die deze
+  bundel vastpint; een klantsite heeft daarnaast deze versie van `openaec_bim` nodig.
+- **De versiekoppeling.** Een asset volgt haar element op GlobalId; de terugval van de versiekoppeling (als een exporteur
+  GlobalIds verandert) gebruikt het register nog niet.
+- **Tekeningen**: doorsneden en aanzichten verticaal in het model zetten, automatisch een plattegrond snijden als er geen
+  PDF is, issues als punaise op de tekening, markeringen en meten op de tekening, revisies van een tekening vergelijken.
+- **Assets**: werkopdrachten naar het ERP, QR-codes op een asset, COBie inlezen en uitvoeren, een meldpagina zonder viewer.

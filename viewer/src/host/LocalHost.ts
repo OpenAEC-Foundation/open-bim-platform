@@ -5,6 +5,8 @@ import {
   type KernFout,
   type ModelSource,
   type Project,
+  type Documenten,
+  type UitbreidingsOpslag,
   type Woningen,
 } from "./BimHost";
 
@@ -22,6 +24,28 @@ export class LocalHost implements BimHost {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ wijk, revisie }),
+        })
+      ).json(),
+  };
+
+  /** The PDFs in the project folder. */
+  readonly documenten: Documenten = {
+    lijst: async () => (await this.request("/lokaal/documenten")).json(),
+    laad: async (bron) => {
+      const query = new URLSearchParams({ sleutel: bron.sleutel, versie: bron.versie });
+      return (await this.request(`/lokaal/document?${query}`)).arrayBuffer();
+    },
+  };
+
+  /** Data of the extensions, kept in the project folder (`.uitbreidingen/<id>.json`). */
+  readonly opslag: UitbreidingsOpslag = {
+    laad: async (uitbreiding) => (await this.request(`/lokaal/uitbreidingen/${encodeURIComponent(uitbreiding)}`)).json(),
+    bewaar: async (uitbreiding, gegevens, revisie) =>
+      (
+        await this.request(`/lokaal/uitbreidingen/${encodeURIComponent(uitbreiding)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gegevens, revisie }),
         })
       ).json(),
   };

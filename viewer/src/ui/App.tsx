@@ -3,7 +3,7 @@ import { StatusBar, StatusItem, TitleBar } from "@openaec/shell";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { FragmentsEngine } from "../engine/FragmentsEngine";
-import { extensionsFor, type Overlay } from "../extensions";
+import { extensionsFor, type Beeld, type Overlay } from "../extensions";
 import { sourceKey, type BimHost, type ModelInfo, type ModelSource, type Project } from "../host/BimHost";
 import { DEFAULT_BUDGET, planLoad, switchOnNewlyReady } from "../model/budget";
 import type { Vec3, Viewpoint } from "../model/bcf";
@@ -67,6 +67,8 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
   /** The main area over the 3D view, where an extension can show its own drawing. */
   const [hoofd, setHoofd] = useState<HTMLDivElement | null>(null);
   const overlayKlikRef = useRef<((id: string | null) => void) | null>(null);
+  const prikRef = useRef<((punt: Vec3 | null) => void) | null>(null);
+  const [indeling, setIndeling] = useState<"over" | "naast">("over");
 
   useEffect(() => {
     const engine = new FragmentsEngine(canvasRef.current as HTMLDivElement);
@@ -235,6 +237,64 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
     }),
     [],
   );
+  const projectRef = useRef<Project | null>(null);
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
+
+  /** What an extension may do with the models; colours and markings go through the queue like the panels. */
+  const beeld = useMemo<Beeld>(() => {
+    const doelen = (elementen: { bestand: string; globalid: string }[]) =>
+      elementen.map(({ bestand, globalid }) => ({ globalid, keys: partsRef.current.get(huidig(bestand)) ?? [] }));
+    // The engine keys of a file are those of the version that is in the view.
+    const huidig = (bestand: string) => {
+      const model = projectRef.current?.modellen.find((m) => m.bron.sleutel === bestand);
+      return model ? sourceKey(model.bron) : "";
+    };
+    const inRij = (stap: (engine: FragmentsEngine) => Promise<void>) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      queueRef.current = queueRef.current.then(() => stap(engine)).catch((e) => setError(describe(e)));
+    };
+    const selectieDoel = () => {
+      const s = selectionRef.current;
+      return s ? [{ keys: partsRef.current.get(sourceKey(s.bron)) ?? [], globalid: s.globalid }] : [];
+    };
+    return {
+      camera: () => (engineRef.current && partsRef.current.size ? engineRef.current.camera() : null),
+      naarCamera: (camera) => inRij((engine) => engine.setCamera(camera)),
+      opCamera: (handler) => engineRef.current?.onCamera(handler),
+      prikPunt: (handler) => {
+        prikRef.current = handler;
+      },
+      selecteer: (element) => {
+        const model = element && projectRef.current?.modellen.find((m) => m.bron.sleutel === element.bestand);
+        setSelection(model && element ? { bron: model.bron, globalid: element.globalid } : null);
+        if (model && element) inRij((engine) => engine.focusElements(doelen([element])));
+      },
+      midden: async (elementen) => {
+        const engine = engineRef.current;
+        if (!engine) return null;
+        await queueRef.current;
+        return engine.centre(doelen(elementen));
+      },
+      kleur: (groepen) =>
+        inRij((engine) => engine.colour(groepen.map((g) => ({ kleur: g.kleur, targets: doelen(g.elementen) })), selectieDoel())),
+      vanKlassen: async (klassen) => {
+        const engine = engineRef.current;
+        if (!engine) return [];
+        await queueRef.current;
+        const items = await engine.itemsOfClasses(klassen);
+        return items.flatMap(({ key, globalid, klasse }) => {
+          const bron = sourcesRef.current.get(key);
+          return bron ? [{ bron, bestand: bron.sleutel, globalid, klasse }] : [];
+        });
+      },
+      naarDrie: (punt) => engineRef.current?.toThree(punt) ?? punt,
+      indeling: setIndeling,
+    };
+  }, []);
+
   const modelAan = useCallback((sleutel: string) => setEnabled((previous) => withKey(previous, sleutel)), []);
 
   // Switching tab ends a clash view: back to the normal view, with the selection marked again. One step in the queue,
@@ -256,10 +316,15 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
   // Test entry for the browser test (e2e/smoke.spec.ts); it exists only in the development build.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    const target = window as unknown as { __openbimSelect?: (selection: Selection | null) => void };
+    const target = window as unknown as {
+      __openbimSelect?: (selection: Selection | null) => void;
+      __openbimEngine?: () => FragmentsEngine | null;
+    };
     target.__openbimSelect = setSelection;
+    target.__openbimEngine = () => engineRef.current;
     return () => {
       delete target.__openbimSelect;
+      delete target.__openbimEngine;
     };
   }, []);
 
@@ -271,6 +336,13 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
     pointerRef.current = null;
     // A drag turns the camera; only a click selects.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_TOLERANCE_PX) return;
+    // An extension that asked for a point (to link a drawing) gets this click, once.
+    const prik = prikRef.current;
+    if (prik) {
+      prikRef.current = null;
+      prik((await engineRef.current?.pickPoint(event.clientX, event.clientY)) ?? null);
+      return;
+    }
     // An extension that listens gets the click first: its own objects lie over the models.
     if (overlayKlikRef.current) {
       const id = engineRef.current?.pickOverlay(event.clientX, event.clientY) ?? null;
@@ -318,12 +390,13 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
             />
           )}
         </aside>
-        <main
-          className="viewer__canvas"
-          ref={canvasRef}
-          onPointerDown={onPointerDown}
-          onPointerUp={(event) => void onPointerUp(event)}
-        >
+        <main className={`viewer__canvas${extension && indeling === "naast" ? " viewer__canvas--naast" : ""}`}>
+          <div
+            className="viewer__3d"
+            ref={canvasRef}
+            onPointerDown={onPointerDown}
+            onPointerUp={(event) => void onPointerUp(event)}
+          />
           <div className="viewer__extension" ref={setHoofd} />
           {loaded.size === 0 && !extension && (
             <div className="viewer__empty">
@@ -343,7 +416,10 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
                   role="tab"
                   className="tabs__tab"
                   aria-selected={tab === naam}
-                  onClick={() => setTab(naam)}
+                  onClick={() => {
+                    setTab(naam);
+                    setIndeling("over");
+                  }}
                 >
                   {t(`tab_${naam}`)}
                 </button>
@@ -363,7 +439,16 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
           )}
           {extension && (
             <aside className="inspector" aria-label={t(`tab_${extension.id}`)}>
-              <extension.Panel host={host} modellen={models} overlay={overlay} hoofd={hoofd} modelAan={modelAan} />
+              <extension.Panel
+                key={extension.id}
+                host={host}
+                modellen={models}
+                overlay={overlay}
+                hoofd={hoofd}
+                modelAan={modelAan}
+                beeld={beeld}
+                selectie={selection}
+              />
             </aside>
           )}
         </div>

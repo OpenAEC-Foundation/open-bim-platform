@@ -9,6 +9,7 @@ function engineWith(model: Record<string, unknown>) {
   Object.assign(engine, {
     fragments: { list: new Map([["m", model]]), core: { update } },
     ghosted: new Set<string>(),
+    groups: [],
     markMaterial: () => ({}),
     jointSize: () => [1, 1, 1],
     basis: () => [0, 0, 0],
