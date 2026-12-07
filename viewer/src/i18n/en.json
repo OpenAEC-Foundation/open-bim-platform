@@ -428,7 +428,14 @@
     "ontkoppel": "Remove link",
     "pagina": "Page {{nummer}} of {{totaal}}",
     "uit_model": "From the model",
-    "uit_model_hint": "This floor plan was cut from the model and comes linked. Click it to stand there in 3D."
+    "uit_model_hint": "This floor plan was cut from the model and comes linked. Click it to stand there in 3D.",
+    "issues_tonen": "Show issues on the drawing ({{aantal}})",
+    "issue_plaats": "Put an issue on the drawing",
+    "issue_klik": "Click the drawing where the issue lies.",
+    "issue_nieuw": "New issue at this place",
+    "issue_open": "Open issue",
+    "issue_plek_weg": "Take off the drawing",
+    "issue_sluit": "Close"
   },
   "assets": {
     "titel": "Assets ({{aantal}})",

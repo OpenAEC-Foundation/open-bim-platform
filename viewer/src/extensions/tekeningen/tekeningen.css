@@ -164,7 +164,25 @@
   stroke: var(--theme-accent);
 }
 
+.blad__punaise path {
+  fill: var(--color-semantic-warning);
+  stroke: #fff;
+}
+
+.blad__punaise circle {
+  fill: #fff;
+}
+
+.blad__punaise--nieuw path {
+  fill: var(--theme-accent);
+}
+
+.blad__punaise--gekozen path {
+  fill: var(--color-semantic-error);
+}
+
 .blad__kalibratie text,
+.blad__punaise text,
 .blad__merk text {
   fill: var(--color-text);
   paint-order: stroke;
@@ -196,4 +214,27 @@
   inset: 0;
   display: grid;
   place-items: center;
+}
+
+.tekeningen__issue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 6px);
+}
+
+.tekeningen__issue p {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.tekeningen__issue-meta {
+  font-size: var(--font-size-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  align-items: center;
+  color: var(--color-text-muted);
 }

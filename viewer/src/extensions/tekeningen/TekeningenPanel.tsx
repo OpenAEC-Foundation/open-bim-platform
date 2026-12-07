@@ -3,13 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { DocumentInfo } from "../../host/BimHost";
-import type { Vec3 } from "../../model/bcf";
+import type { Extensions, Topic, Vec3 } from "../../model/bcf";
+import { nieuwTopic, type IssueForm } from "../../model/issues";
 import { describe } from "../../ui/format";
 import { leesRegister, type Asset } from "../assets/register";
 import type { ExtensionProps } from "../index";
 import { useOpslag } from "../opslag";
 import { verdiepingNamen } from "../verdiepingen";
 import { Blad, type Merk } from "./Blad";
+import { IssueKaart, NieuwIssueOpBlad } from "./IssueOpBlad";
+import { issuesOpBlad, type IssuePunt } from "./issues";
 import {
   cameraOpBlad,
   cameraOpPunt,
@@ -17,6 +20,8 @@ import {
   koppelingVanPlan,
   leesGegevens,
   maakKoppeling,
+  modelPunt,
+  opNiveau,
   planTekeningen,
   raadVerdieping,
   schaal,
@@ -31,8 +36,8 @@ import { velVanPagina, velVanSvg, type Vel } from "./vel";
 import { bladVlak, ruimVlakOp } from "./vlak";
 import "./tekeningen.css";
 
-/** Without the height of the next storey, an element counts on a level up to this far above its floor. */
-const VERDIEPINGSHOOGTE = 3.5;
+/** A pin shows this much of the title of its issue. */
+const LABEL_TEKENS = 22;
 
 /** The steps of linking: a point on the sheet, the same point in the model, and again for a second point. */
 type Stap = { blad: Punt[]; model: Vec3[] };
@@ -41,7 +46,7 @@ type Stap = { blad: Punt[]; model: Vec3[] };
  * The tab of the drawings, next to the 3D view: the PDFs of the model folder, each linked to a level by hand, and the
  * floor plans the kern cut from the models, which come linked.
  */
-export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selectie }: ExtensionProps) {
+export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selectie, openIssue }: ExtensionProps) {
   const { t } = useTranslation();
   const opslag = useOpslag(host.opslag, "tekeningen", leesGegevens);
   const [documenten, setDocumenten] = useState<DocumentInfo[] | null>(null);
@@ -56,6 +61,15 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   const [assetsAan, setAssetsAan] = useState(false);
   const [assetMerken, setAssetMerken] = useState<Merk[]>([]);
   const [gerenderd, setGerenderd] = useState<HTMLCanvasElement | null>(null);
+  const coordinatie = host.coordinatie;
+  const [issuesAan, setIssuesAan] = useState(true);
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [extensions, setExtensions] = useState<Extensions | null>(null);
+  const [issuePunten, setIssuePunten] = useState<IssuePunt[]>([]);
+  const [gekozen, setGekozen] = useState<string | null>(null);
+  /** Putting an issue on the drawing: waiting for the click, or the clicked point while the form is filled in. */
+  const [plaatsen, setPlaatsen] = useState<"kies" | { blad: Punt } | null>(null);
+  const [bezig, setBezig] = useState(false);
 
   const gegevens = opslag.gegevens;
   const bewaard = open && gegevens ? (gegevens.koppelingen[open.sleutel] ?? null) : null;
@@ -186,6 +200,78 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
     };
   }, [tr, koppeling, assetsAan, host, beeld]);
 
+  const laadIssues = useCallback(async () => {
+    if (!coordinatie) return;
+    try {
+      const [e, lijst] = await Promise.all([coordinatie.instellingen(), coordinatie.issues()]);
+      setExtensions(e);
+      setTopics(lijst);
+    } catch (e) {
+      setFout(describe(e));
+    }
+  }, [coordinatie]);
+
+  // The issues of the project, once a linked drawing is open.
+  const gekoppeld = Boolean(tr);
+  useEffect(() => {
+    if (gekoppeld && issuesAan) void laadIssues();
+  }, [gekoppeld, issuesAan, laadIssues]);
+
+  // The issues of this level as pins on the sheet: at their own place, or where their elements are.
+  const plekken = gegevens?.plekken;
+  useEffect(() => {
+    setIssuePunten([]);
+    if (!tr || !koppeling || !issuesAan || !plekken) return;
+    let weg = false;
+    void issuesOpBlad(topics, plekken, tr, koppeling, beeld.midden).then((punten) => !weg && setIssuePunten(punten));
+    return () => {
+      weg = true;
+    };
+  }, [tr, koppeling, issuesAan, topics, plekken, beeld, klaar]);
+
+  // Another drawing: the pin and the half-made issue belonged to the previous one.
+  useEffect(() => {
+    setGekozen(null);
+    setPlaatsen(null);
+  }, [open]);
+
+  const bewaarIssue = async (form: IssueForm) => {
+    if (!coordinatie || !tr || !koppeling || !gegevens || !plaatsen || plaatsen === "kies") return;
+    setBezig(true);
+    try {
+      // The viewpoint of the issue: standing at its place on the drawing, as a click on the drawing would.
+      const { topic, standpunt } = nieuwTopic(form, cameraOpPunt(tr, koppeling, plaatsen.blad, beeld.camera()), []);
+      const gemaakt = await coordinatie.issueBewaar(topic);
+      await coordinatie.standpuntBewaar(gemaakt.guid, standpunt);
+      opslag.wijzig({ ...gegevens, plekken: { ...gegevens.plekken, [gemaakt.guid]: modelPunt(tr, koppeling, plaatsen.blad) } });
+      setPlaatsen(null);
+      setGekozen(gemaakt.guid);
+      setFout(null);
+      await laadIssues();
+    } catch (e) {
+      setFout(describe(e));
+    } finally {
+      setBezig(false);
+    }
+  };
+
+  const plekWeg = (guid: string) => {
+    if (!gegevens) return;
+    const rest = { ...gegevens.plekken };
+    delete rest[guid];
+    opslag.wijzig({ ...gegevens, plekken: rest });
+    setGekozen(null);
+  };
+
+  // A click on a pin shows the issue and walks the camera to it.
+  const opMerk = (guid: string) => {
+    const issue = issuePunten.find((i) => i.topic.guid === guid);
+    if (!issue || !tr || !koppeling) return;
+    setPlaatsen(null);
+    setGekozen(guid);
+    beeld.naarCamera(cameraOpPunt(tr, koppeling, issue.punt, beeld.camera()));
+  };
+
   // The drawing as a plane in 3D, when asked.
   useEffect(() => {
     if (!tr || !koppeling?.in3d || !gerenderd || !vel) return;
@@ -245,6 +331,11 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
       vraagModelPunt(volgende);
       return;
     }
+    if (plaatsen) {
+      setGekozen(null);
+      setPlaatsen({ blad: punt });
+      return;
+    }
     if (tr && koppeling) beeld.naarCamera(cameraOpPunt(tr, koppeling, punt, beeld.camera()));
   };
 
@@ -257,10 +348,22 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
     beeld.prikPunt(null);
     setStap(null);
   };
+  const gekozenIssue = issuePunten.find((i) => i.topic.guid === gekozen) ?? null;
+  const magIssueMaken = Boolean(extensions?.project_actions.includes("createTopic") && gegevens);
 
   const merken: Merk[] = [
     ...(stap?.blad.map((p, i) => ({ id: `k${i}`, punt: p, soort: "kalibratie" as const, label: String(i + 1) })) ?? []),
     ...(!stap ? assetMerken : []),
+    ...(!stap
+      ? issuePunten.map((i) => ({
+          id: i.topic.guid,
+          punt: i.punt,
+          soort: "issue" as const,
+          label: i.topic.title.length > LABEL_TEKENS ? `${i.topic.title.slice(0, LABEL_TEKENS)}…` : i.topic.title,
+          gekozen: i.topic.guid === gekozen,
+        }))
+      : []),
+    ...(plaatsen && plaatsen !== "kies" ? [{ id: "nieuw", punt: plaatsen.blad, soort: "nieuw" as const }] : []),
     ...(elementPunt && !stap ? [{ id: "selectie", punt: elementPunt, soort: "element" as const }] : []),
   ];
 
@@ -380,6 +483,45 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
                     <input type="checkbox" checked={assetsAan} onChange={(e) => setAssetsAan(e.target.checked)} />
                     {t("tekeningen.assets_tonen")}
                   </label>
+                  {coordinatie && (
+                    <>
+                      <label className="tekeningen__vink">
+                        <input type="checkbox" checked={issuesAan} onChange={(e) => setIssuesAan(e.target.checked)} />
+                        {t("tekeningen.issues_tonen", { aantal: issuePunten.length })}
+                      </label>
+                      {plaatsen === "kies" && (
+                        <div className="tekeningen__stap">
+                          <p>{t("tekeningen.issue_klik")}</p>
+                          <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={() => setPlaatsen(null)}>
+                            {t("tekeningen.annuleren")}
+                          </button>
+                        </div>
+                      )}
+                      {plaatsen && plaatsen !== "kies" && (
+                        <NieuwIssueOpBlad
+                          extensions={extensions}
+                          bezig={bezig}
+                          onBewaar={(form) => void bewaarIssue(form)}
+                          onAnnuleer={() => setPlaatsen(null)}
+                        />
+                      )}
+                      {!plaatsen && magIssueMaken && issuesAan && (
+                        <div className="tekeningen__acties">
+                          <button type="button" className="oa-btn oa-btn--primary oa-btn--sm" onClick={() => setPlaatsen("kies")}>
+                            {t("tekeningen.issue_plaats")}
+                          </button>
+                        </div>
+                      )}
+                      {gekozenIssue && !plaatsen && (
+                        <IssueKaart
+                          topic={gekozenIssue.topic}
+                          onOpen={openIssue ? () => openIssue(gekozenIssue.topic.guid) : undefined}
+                          onPlekWeg={gekozenIssue.eigen ? () => plekWeg(gekozenIssue.topic.guid) : undefined}
+                          onSluit={() => setGekozen(null)}
+                        />
+                      )}
+                    </>
+                  )}
                   {open.soort === "pdf" && (
                     <div className="tekeningen__acties">
                       <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={begin}>
@@ -429,6 +571,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
               camera={stap ? null : camera}
               merken={merken}
               opKlik={opKlik}
+              opMerk={stap || plaatsen ? undefined : opMerk}
               cursor={stap || koppeling ? "kruis" : "standaard"}
             />
           ) : (
@@ -438,11 +581,6 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
         )}
     </div>
   );
-}
-
-/** Whether a height lies on the level of a drawing: from just under its floor to a storey height above it. */
-function opNiveau(z: number, k: Koppeling): boolean {
-  return z >= k.hoogte - 0.3 && z < k.hoogte + VERDIEPINGSHOOGTE;
 }
 
 function opDitNiveau(asset: Asset, k: Koppeling): boolean {

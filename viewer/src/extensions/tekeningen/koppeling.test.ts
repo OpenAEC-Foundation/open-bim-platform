@@ -88,7 +88,7 @@ describe("linking a drawing to the model", () => {
     const gelezen = leesGegevens({ koppelingen: { "a.pdf": goed, "b.pdf": { punten: [punten[0]] }, "c.pdf": { ...goed, hoogte: "x" } } });
     expect(Object.keys(gelezen.koppelingen)).toEqual(["a.pdf", "c.pdf"]);
     expect(gelezen.koppelingen["c.pdf"].hoogte).toBe(0);
-    expect(leesGegevens(null)).toEqual({ versie: 1, koppelingen: {} });
+    expect(leesGegevens(null)).toEqual({ versie: 1, koppelingen: {}, plekken: {} });
   });
 
   it("guesses the storey from the file name", () => {

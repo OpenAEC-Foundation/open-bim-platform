@@ -25,7 +25,7 @@ Dalux bestaat uit vier producten op één projectomgeving:
 | Doorsneden en aanzichten verticaal in het model zetten | ⬜ | |
 | Een plattegrond die automatisch uit het model gesneden wordt als er geen PDF is | 🆕 per verdieping, bij het omzetten (IFClite in de kern), vanzelf gekoppeld | Tekeningen |
 | Hyperlinks tussen tekeningen (een detailverwijzing opent het detail) | ⬜ | |
-| Taken en opmerkingen met een plek op de tekening én een element in het model | ⬜ issues hebben al elementen en een standpunt (BCF), nog geen plek op een tekening | |
+| Taken en opmerkingen met een plek op de tekening én een element in het model | 🆕 issues als punaise op de tekening, een issue maken met een klik; ⬜ markeringen (wolk, pijl, tekst) | Tekeningen |
 | Documenten aan een object of een opgeslagen filter hangen, met een QR-code | 🆕 documenten aan een asset; geen QR-code | Assets |
 
 ## De BIM-viewer (Dalux Box, Field en Viewer)
@@ -59,7 +59,7 @@ Dalux bestaat uit vier producten op één projectomgeving:
 
 | Dalux | Platform |
 |---|---|
-| Opleverpunten en taken op tekening en model | ⬜ |
+| Opleverpunten en taken op tekening en model | 🆕 een issue op de tekening zetten; ⬜ foto's, een eigen lijst per ruimte, offline |
 | Checklists met sjablonen en stoppunten | ⬜ |
 | Keuringsplannen | ⬜ |
 | Veiligheidsinspecties en waarnemingen | ⬜ |
@@ -93,8 +93,7 @@ Dalux bestaat uit vier producten op één projectomgeving:
 
 1. **De werkplek** (gedaan, openaec-bench#223): de gastpagina geeft de berichten van Tekeningen, Assets en Woningen
    door.
-2. **Issues op de tekening**: een issue krijgt een plek op een tekening naast zijn elementen, en de issues van een
-   verdieping staan als punaise op de tekening. Dat is de kern van Dalux Field (opleverpunten).
+2. **Issues op de tekening** (gedaan): de issues van een verdieping als punaise, en een issue maken met een klik.
 3. **Snijden en meten** in de viewer, en kleuren op een vrije eigenschap: dagelijks gereedschap.
 4. **Assets naar het beheer**: werkopdrachten in het ERP, QR-codes, COBie, en de terugval van de versiekoppeling.
 5. **Tekeningen verder**: doorsneden verticaal in het model (IFClite kan ze snijden), revisies vergelijken, markeringen.
@@ -117,7 +116,8 @@ uit algemene kennis van die producten en is niet opnieuw tegen hun sites gecontr
 | Tekeningen naast het model, plattegronden uit het model | 🆕 |
 | Assets en onderhoud | 🆕 |
 | Snijden, meten, stramien, opgeslagen weergaven | ⬜ |
-| Opmerkingen en markeringen op tekeningen, issues op de tekening | ⬜ |
+| Issues op de tekening | 🆕 |
+| Opmerkingen en markeringen op tekeningen | ⬜ |
 | Versies vergelijken (model en tekening) | ⬜ de versiekoppeling is er; IFClite kan op inhoud vergelijken |
 | Goedkeuringsstromen, verzendstaten, ISO 19650 | ⬜ fase 2 |
 | Modelcontrole op eisen (IDS, ILS) | ⬜ IFClite en IfcOpenShell kunnen IDS controleren |
