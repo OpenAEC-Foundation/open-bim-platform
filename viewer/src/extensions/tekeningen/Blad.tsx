@@ -1,11 +1,21 @@
 import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { raakt } from "./issues";
 import type { Punt } from "./koppeling";
 import type { Vel } from "./vel";
 
 const KLIK_PX = 4;
+/** A click this close to an issue marker (pixels) opens the issue. */
+const RAAK_PX = 12;
 
-export type Merk = { id: string; punt: Punt; soort: "kalibratie" | "element" | "asset"; label?: string };
+export type Merk = {
+  id: string;
+  punt: Punt;
+  soort: "kalibratie" | "element" | "asset" | "issue" | "nieuw";
+  label?: string;
+  /** The marker the panel shows in detail. */
+  gekozen?: boolean;
+};
 
 type Props = {
   vel: Vel;
@@ -15,13 +25,15 @@ type Props = {
   merken: Merk[];
   /** A click (no drag) on the sheet, in sheet coordinates. */
   opKlik(punt: Punt): void;
+  /** A click on an issue marker, instead of `opKlik`. */
+  opMerk?(id: string): void;
   cursor: "kruis" | "standaard";
 };
 
 type Zicht = { x: number; y: number; zoom: number };
 
 /** One sheet (a page of a PDF or a plan from the model) with pan and zoom, and an SVG on top for the markers. */
-export function Blad({ vel, opGerenderd, camera, merken, opKlik, cursor }: Props) {
+export function Blad({ vel, opGerenderd, camera, merken, opKlik, opMerk, cursor }: Props) {
   const { t } = useTranslation();
   const vak = useRef<HTMLDivElement>(null);
   const doek = useRef<HTMLCanvasElement>(null);
@@ -89,7 +101,11 @@ export function Blad({ vel, opGerenderd, camera, merken, opKlik, cursor }: Props
   const onUp = (e: PointerEvent) => {
     const s = sleep.current;
     sleep.current = null;
-    if (s && !s.bewogen && zicht) opKlik(naarBlad(e.clientX, e.clientY, zicht));
+    if (!s || s.bewogen || !zicht) return;
+    const punt = naarBlad(e.clientX, e.clientY, zicht);
+    const issue = opMerk ? raakt(merken.filter((m) => m.soort === "issue"), punt, RAAK_PX / zicht.zoom) : null;
+    if (issue) opMerk?.(issue.id);
+    else opKlik(punt);
   };
 
   const z = zicht?.zoom ?? 1;
@@ -125,6 +141,21 @@ export function Blad({ vel, opGerenderd, camera, merken, opKlik, cursor }: Props
                 <text x={r * 1.8} y={-r * 1.8} fontSize={13 / z}>
                   {m.label}
                 </text>
+              </g>
+            ) : m.soort === "issue" || m.soort === "nieuw" ? (
+              // A pin: its point is where the issue lies.
+              <g
+                key={m.id}
+                className={`blad__punaise blad__punaise--${m.soort}${m.gekozen ? " blad__punaise--gekozen" : ""}`}
+                transform={`translate(${m.punt[0]} ${m.punt[1]})`}
+              >
+                <path d={`M0 0 L${-r * 0.9} ${-r * 1.9} A${r} ${r} 0 1 1 ${r * 0.9} ${-r * 1.9} Z`} strokeWidth={1.5 / z} />
+                <circle cy={-r * 2.3} r={r * 0.38} />
+                {m.label && (
+                  <text x={r * 1.4} y={-r * 1.9} fontSize={12 / z}>
+                    {m.label}
+                  </text>
+                )}
               </g>
             ) : (
               <g key={m.id} className={`blad__merk blad__merk--${m.soort}`} transform={`translate(${m.punt[0]} ${m.punt[1]})`}>

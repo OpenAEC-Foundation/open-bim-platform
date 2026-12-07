@@ -276,6 +276,7 @@ body {
 .rechts {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   background: var(--color-panel);
   border-left: 1px solid var(--color-border);
@@ -293,13 +294,17 @@ body {
   border-left: none;
 }
 
+/* With the extensions there are more tabs than the column is wide: the row scrolls, the page does not. */
 .tabs {
   display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--color-border);
 }
 
 .tabs__tab {
-  flex: 1;
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: var(--spacing-2) var(--spacing-3);
   border: none;
   border-bottom: 2px solid transparent;

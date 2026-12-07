@@ -428,7 +428,14 @@
     "ontkoppel": "Koppeling verwijderen",
     "pagina": "Pagina {{nummer}} van {{totaal}}",
     "uit_model": "Uit het model",
-    "uit_model_hint": "Deze plattegrond is uit het model gesneden en vanzelf gekoppeld. Klik erop om daar in 3D te gaan staan."
+    "uit_model_hint": "Deze plattegrond is uit het model gesneden en vanzelf gekoppeld. Klik erop om daar in 3D te gaan staan.",
+    "issues_tonen": "Issues op de tekening tonen ({{aantal}})",
+    "issue_plaats": "Issue op de tekening zetten",
+    "issue_klik": "Klik op de tekening waar het issue ligt.",
+    "issue_nieuw": "Nieuw issue op deze plek",
+    "issue_open": "Issue openen",
+    "issue_plek_weg": "Van de tekening halen",
+    "issue_sluit": "Sluiten"
   },
   "assets": {
     "titel": "Assets ({{aantal}})",

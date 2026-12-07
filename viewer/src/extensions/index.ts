@@ -60,6 +60,8 @@ export type ExtensionProps = {
   beeld: Beeld;
   /** The element selected in the view. */
   selectie: Selection | null;
+  /** Open an issue in the tab of the issues (by the guid of its topic); absent when the host has no issues. */
+  openIssue?: (guid: string) => void;
 };
 
 export interface Extension {

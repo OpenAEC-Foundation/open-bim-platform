@@ -61,8 +61,15 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
   const [loading, setLoading] = useState<Set<string>>(new Set());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [tab, setTab] = useState<Tab>("eigenschappen");
+  /** The issue an extension asked to open; the tab of the issues opens it. */
+  const [issueStart, setIssueStart] = useState<string | null>(null);
   const selectionRef = useRef<Selection | null>(null);
   const extensions = useMemo(() => extensionsFor(host), [host]);
+  const openIssue = useCallback((guid: string) => {
+    setIssueStart(guid);
+    setIndeling("over");
+    setTab("issues");
+  }, []);
   const extension = extensions.find((e) => e.id === tab) ?? null;
   /** The main area over the 3D view, where an extension can show its own drawing. */
   const [hoofd, setHoofd] = useState<HTMLDivElement | null>(null);
@@ -418,6 +425,7 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
                   aria-selected={tab === naam}
                   onClick={() => {
                     setTab(naam);
+                    setIssueStart(null);
                     setIndeling("over");
                   }}
                 >
@@ -429,7 +437,7 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
           {tab === "eigenschappen" && <PropertiesPanel host={host} selection={selection} />}
           {tab === "issues" && host.coordinatie && (
             <aside className="inspector" aria-label={t("tab_issues")}>
-              <IssuesPanel host={host} coordinatie={host.coordinatie} weergave={weergave} modellen={models} />
+              <IssuesPanel host={host} coordinatie={host.coordinatie} weergave={weergave} modellen={models} openen={issueStart} />
             </aside>
           )}
           {tab === "botsingen" && host.coordinatie && (
@@ -448,6 +456,7 @@ export function App({ host, budget = DEFAULT_BUDGET }: { host: BimHost; budget?:
                 modelAan={modelAan}
                 beeld={beeld}
                 selectie={selection}
+                openIssue={host.coordinatie ? openIssue : undefined}
               />
             </aside>
           )}

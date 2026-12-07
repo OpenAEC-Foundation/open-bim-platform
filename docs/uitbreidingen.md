@@ -63,6 +63,15 @@ een PDF met leesrecht, zoals bij de delen van een model (de werkplek-app opent z
   kijkrichting.
 - **Het model op de tekening.** Het geselecteerde element staat als ruit op de tekening, als het op die verdieping ligt.
   Met **Assets op de tekening tonen** staan ook de assets van het register erop, met hun code.
+- **Issues op de tekening.** De issues van de verdieping staan als punaise op de tekening: een issue dat op de tekening
+  gezet is op zijn eigen plek, elk ander issue op de plek van zijn elementen. Een klik op een punaise toont het issue en
+  zet de camera erbij; **Issue openen** gaat naar het tabblad Issues. Met **Issue op de tekening zetten** klik je de
+  plek aan en vul je titel, soort en beschrijving in (het opleverpunt van Dalux Field). Het issue is een gewoon
+  BCF-topic, met als standpunt de camera op die plek; de plek zelf staat bij de gegevens van Tekeningen en geldt voor
+  elke tekening van die verdieping. Alleen in een omgeving met issues (de SuperCloud), niet lokaal.
+
+![Issues als punaise op de plattegrond, met het gekozen issue in het paneel](schermen/issues-op-tekening.jpg)
+
 - **De tekening in 3D.** Met **Tekening in 3D tonen** ligt de tekening als vlak op het vloerpeil in het model.
 - Een koppeling hoort bij het bestand, niet bij de versie: een nieuwe revisie van de PDF houdt haar koppeling.
 - **Plattegronden uit het model.** Bij het omzetten snijdt de kern per verdieping een plattegrond uit het IFC (met
@@ -85,7 +94,8 @@ Gegevens (`viewer/src/extensions/tekeningen/koppeling.ts`), onder de id `tekenin
 
     {"versie": 1, "koppelingen": {"<sleutel van de PDF>": {
        "verdieping": "01 eerste verdieping", "hoogte": 3.2, "in3d": false,
-       "punten": [{"blad": [u, v], "model": [x, y]}, {"blad": [u, v], "model": [x, y]}]}}}
+       "punten": [{"blad": [u, v], "model": [x, y]}, {"blad": [u, v], "model": [x, y]}]}},
+     "plekken": {"<guid van het issue>": [x, y, z]}}
 
 `blad` is in PDF-punten vanaf linksboven, `model` in IFC-wereldcoördinaten.
 

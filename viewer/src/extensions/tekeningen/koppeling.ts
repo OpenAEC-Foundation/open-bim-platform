@@ -21,8 +21,26 @@ export type Koppeling = {
   in3d: boolean;
 };
 
-/** What the extension keeps per project: the link per drawing, by file (it stays with a new version of the PDF). */
-export type TekeningenGegevens = { versie: 1; koppelingen: Record<string, Koppeling> };
+/**
+ * What the extension keeps per project: the link per drawing, by file (it stays with a new version of the PDF), and
+ * the place of the issues that were put on a drawing, by the guid of the topic (IFC world coordinates, so the issue
+ * shows on every drawing of that level).
+ */
+export type TekeningenGegevens = { versie: 1; koppelingen: Record<string, Koppeling>; plekken: Record<string, Vec3> };
+
+/** Without the height of the next storey, something counts on a level up to this far above its floor. */
+const VERDIEPINGSHOOGTE = 3.5;
+
+/** Whether a height lies on the level of a drawing: from just under its floor to a storey height above it. */
+export function opNiveau(z: number, k: Koppeling): boolean {
+  return z >= k.hoogte - 0.3 && z < k.hoogte + VERDIEPINGSHOOGTE;
+}
+
+/** The point in the model under a point of the sheet, on the floor of the level of the drawing. */
+export function modelPunt(t: Transform, k: Koppeling, blad: Punt): Vec3 {
+  const [x, y] = t.naarModel(blad);
+  return [x, y, k.hoogte];
+}
 
 /**
  * A drawing in the list: a PDF of the model folder, or a floor plan the kern cut from a model. `sleutel` is what its
@@ -152,7 +170,13 @@ function punt(waarde: unknown): Punt | null {
 
 /** The stored data, with whatever does not fit the shape left out. */
 export function leesGegevens(waarde: unknown): TekeningenGegevens {
-  const uit: TekeningenGegevens = { versie: 1, koppelingen: {} };
+  const uit: TekeningenGegevens = { versie: 1, koppelingen: {}, plekken: {} };
+  const plekken = (waarde as { plekken?: unknown } | null)?.plekken;
+  for (const [guid, p] of Object.entries(plekken && typeof plekken === "object" ? (plekken as Record<string, unknown>) : {})) {
+    if (Array.isArray(p) && p.length === 3 && p.every((n) => typeof n === "number" && Number.isFinite(n))) {
+      uit.plekken[guid] = [p[0], p[1], p[2]];
+    }
+  }
   const koppelingen = (waarde as { koppelingen?: unknown } | null)?.koppelingen;
   if (!koppelingen || typeof koppelingen !== "object") return uit;
   for (const [sleutel, k] of Object.entries(koppelingen as Record<string, unknown>)) {

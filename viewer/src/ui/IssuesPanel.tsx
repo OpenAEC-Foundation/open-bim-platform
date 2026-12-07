@@ -12,13 +12,26 @@ import type { Weergave } from "./weergave";
 type Nieuw = { camera: BcfCamera; selectie: string[]; beeld: Blob | null };
 
 /** The issues of the project (BCF 3.0): a filtered list, one issue in detail, and a new issue from the current view. */
-export function IssuesPanel({ host, coordinatie, weergave, modellen }: { host: BimHost; coordinatie: Coordinatie; weergave: Weergave; modellen: ModelInfo[] }) {
+export function IssuesPanel({
+  host,
+  coordinatie,
+  weergave,
+  modellen,
+  openen,
+}: {
+  host: BimHost;
+  coordinatie: Coordinatie;
+  weergave: Weergave;
+  modellen: ModelInfo[];
+  /** The guid of the issue to open at once (asked from a drawing). */
+  openen?: string | null;
+}) {
   const { t } = useTranslation();
   const [topics, setTopics] = useState<Topic[] | null>(null);
   const [extensions, setExtensions] = useState<Extensions | null>(null);
   const [status, setStatus] = useState("");
   const [tekst, setTekst] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(openen ?? null);
   const [nieuw, setNieuw] = useState<Nieuw | null>(null);
   const [melding, setMelding] = useState<string | null>(null);
   const [fout, setFout] = useState<string | null>(null);
