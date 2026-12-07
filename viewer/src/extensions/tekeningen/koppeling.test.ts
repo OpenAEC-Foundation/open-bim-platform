@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ModelInfo, Plattegrond } from "../../host/BimHost";
 import {
+  bladInModel,
   cameraOpBlad,
+  cameraOpDoorsnede,
   cameraOpPunt,
+  cameraVoorDoorsnede,
   draaiing,
   koppelingVanPlan,
   leesGegevens,
+  maakDoorsnede,
   maakKoppeling,
   planTekeningen,
   raadVerdieping,
@@ -144,5 +148,72 @@ describe("floor plans cut from the model", () => {
   it("say which model when more than one has plans", () => {
     const lijst = planTekeningen([model("a.ifc", "klaar", [plan("p.svg", "g0", 0)]), model("b.ifc", "klaar", [plan("p.svg", "g0", 0)])]);
     expect(lijst.map((x) => x.naam)).toEqual(["00 begane grond · a.ifc", "00 begane grond · b.ifc"]);
+  });
+});
+
+describe("a section or elevation standing in the model", () => {
+  // The south elevation at 1:100: x of the building to the right, height up; ground level at (170, 640) on the sheet.
+  const gevel = (x: number, z: number): [number, number] => [170 + x * M, 640 - z * M];
+  const k = maakDoorsnede([gevel(0, 0), gevel(24, 6.4)], [
+    [OX, OY, 0],
+    [OX + 24, OY, 6.4],
+  ])!;
+  const t = transform(k.punten)!;
+
+  it("stands on the line through the two model points, at the scale of the sheet", () => {
+    expect(k.vlak).toEqual({ oorsprong: [OX, OY], richting: [1, 0] });
+    expect(schaal(t)).toBe(100);
+    expect(draaiing(t)).toBeCloseTo(0, 6);
+    expect(k.in3d).toBe(true);
+    const [x, y, z] = bladInModel(t, k, gevel(12, 3.2));
+    expect([x, y, z].map((n) => Math.round(n * 1000) / 1000)).toEqual([OX + 12, OY, 3.2]);
+  });
+
+  it("follows a facade that runs at an angle", () => {
+    const schuin = maakDoorsnede([gevel(0, 0), gevel(10, 3)], [
+      [OX, OY, 0],
+      [OX + 6, OY + 8, 3],
+    ])!;
+    expect(schuin.vlak!.richting[0]).toBeCloseTo(0.6, 9);
+    expect(schuin.vlak!.richting[1]).toBeCloseTo(0.8, 9);
+    const [x, y, z] = bladInModel(transform(schuin.punten)!, schuin, gevel(5, 1));
+    expect(x).toBeCloseTo(OX + 3, 6);
+    expect(y).toBeCloseTo(OY + 4, 6);
+    expect(z).toBeCloseTo(1, 6);
+  });
+
+  it("needs model points that are apart horizontally", () => {
+    expect(maakDoorsnede([gevel(0, 0), gevel(0, 6)], [[OX, OY, 0], [OX, OY, 6]])).toBeNull();
+  });
+
+  it("shows the camera in the plane of the drawing: its place along the facade and its height", () => {
+    const camera = {
+      perspective_camera: {
+        camera_view_point: { x: OX + 6, y: OY - 15, z: 4.8 },
+        camera_direction: { x: 0, y: 1, z: 0 },
+        camera_up_vector: { x: 0, y: 0, z: 1 },
+        field_of_view: 60,
+        aspect_ratio: 1,
+      },
+    };
+    const op = cameraOpDoorsnede(t, k.vlak!, camera);
+    expect(op.punt[0]).toBeCloseTo(gevel(6, 4.8)[0], 6);
+    expect(op.punt[1]).toBeCloseTo(gevel(6, 4.8)[1], 6);
+    // Looking square at the facade there is no direction within the plane.
+    expect(op.richting).toBeNull();
+  });
+
+  it("a click puts the camera square in front of that point, reading the sheet left to right", () => {
+    const c = cameraVoorDoorsnede(t, { ...k, vlak: k.vlak! }, gevel(18, 2), null).perspective_camera;
+    expect(c.camera_view_point.x).toBeCloseTo(OX + 18, 6);
+    expect(c.camera_view_point.y).toBeCloseTo(OY - 8, 6);
+    expect(c.camera_view_point.z).toBeCloseTo(2, 6);
+    expect(c.camera_direction).toMatchObject({ x: -0, y: 1, z: 0 });
+  });
+
+  it("is kept with its plane, and left out when the plane does not fit", () => {
+    const gelezen = leesGegevens({ koppelingen: { goed: k, stuk: { ...k, vlak: { oorsprong: [0, 0], richting: [3, 4] } } } });
+    expect(Object.keys(gelezen.koppelingen)).toEqual(["goed"]);
+    expect(gelezen.koppelingen.goed.vlak).toEqual(k.vlak);
   });
 });

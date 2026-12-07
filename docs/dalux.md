@@ -22,7 +22,7 @@ Dalux bestaat uit vier producten op één projectomgeving:
 | Op de tekening klikken en daar in 3D staan | 🆕 | Tekeningen |
 | De tekening als vlak in het 3D-model ("2D op 3D") | 🆕 | Tekeningen |
 | Modelobjecten op de tekening ("3D op 2D") | 🆕 het geselecteerde element en de assets; nog niet alle objecten | Tekeningen |
-| Doorsneden en aanzichten verticaal in het model zetten | ⬜ | |
+| Doorsneden en aanzichten verticaal in het model zetten | 🆕 gekoppeld met 2 + 2 punten, rechtop in 3D, meer tekeningen tegelijk | Tekeningen |
 | Een plattegrond die automatisch uit het model gesneden wordt als er geen PDF is | 🆕 per verdieping, bij het omzetten (IFClite in de kern), vanzelf gekoppeld | Tekeningen |
 | Hyperlinks tussen tekeningen (een detailverwijzing opent het detail) | ⬜ | |
 | Taken en opmerkingen met een plek op de tekening én een element in het model | 🆕 issues als punaise op de tekening, een issue maken met een klik; ⬜ markeringen (wolk, pijl, tekst) | Tekeningen |
@@ -96,7 +96,7 @@ Dalux bestaat uit vier producten op één projectomgeving:
 2. **Issues op de tekening** (gedaan): de issues van een verdieping als punaise, en een issue maken met een klik.
 3. **Snijden en meten** in de viewer, en kleuren op een vrije eigenschap: dagelijks gereedschap.
 4. **Assets naar het beheer**: werkopdrachten in het ERP, QR-codes, COBie, en de terugval van de versiekoppeling.
-5. **Tekeningen verder**: doorsneden verticaal in het model (IFClite kan ze snijden), revisies vergelijken, markeringen.
+5. **Tekeningen verder**: doorsneden uit het model snijden (IFClite kan het), revisies vergelijken, markeringen.
 6. **Checklists en keuringsplannen**, als eigen uitbreiding, met de plek op tekening en model zoals bij issues.
 7. **Goedkeuring en ISO 19650** (fase 2 van het ontwerp).
 

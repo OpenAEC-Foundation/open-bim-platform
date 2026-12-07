@@ -409,8 +409,8 @@
     "gekoppeld": "Linked · {{verdieping}} · 1:{{schaal}}",
     "niet_gekoppeld": "Not linked",
     "peil": "level {{peil}}",
-    "koppel": "Link to the model",
-    "koppel_uitleg": "Link the drawing to a storey: click a point on the drawing and then the same point in the model, twice. Pick points far apart, such as two corners of the building.",
+    "koppel": "Link as a floor plan",
+    "koppel_uitleg": "Link the drawing to the model: click a point on the drawing and then the same point in the model, twice. Pick points far apart, such as two corners of the building. A floor plan comes to lie on its level, a section or elevation comes to stand upright.",
     "stap_blad": "Click point {{nummer}} on the drawing.",
     "stap_model": "Now click point {{nummer}} in the 3D model, on the floor.",
     "annuleren": "Cancel",
@@ -435,7 +435,15 @@
     "issue_nieuw": "New issue at this place",
     "issue_open": "Open issue",
     "issue_plek_weg": "Take off the drawing",
-    "issue_sluit": "Close"
+    "issue_sluit": "Close",
+    "koppel_staand": "Link as a section or elevation",
+    "stap_model_staand": "Now click point {{nummer}} in the 3D model, on the facade or along the section line.",
+    "punten_boven_elkaar": "The points in the model lie straight above each other. Pick two points that are also apart horizontally, such as two corners of the facade.",
+    "staand_hint": "This drawing stands upright in the model. Click the drawing to stand square in front of it. The green dot is the camera, seen in the plane of the drawing.",
+    "soort": "Kind",
+    "soort_plattegrond": "Floor plan",
+    "soort_staand": "Section or elevation",
+    "gekoppeld_staand": "Linked · section or elevation · 1:{{schaal}}"
   },
   "assets": {
     "titel": "Assets ({{aantal}})",
