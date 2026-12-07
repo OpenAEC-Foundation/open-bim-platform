@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { Group } from "three";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -15,10 +16,14 @@ import { IssueKaart, NieuwIssueOpBlad } from "./IssueOpBlad";
 import { issuesOpBlad, type IssuePunt } from "./issues";
 import {
   cameraOpBlad,
+  cameraOpDoorsnede,
   cameraOpPunt,
+  cameraVoorDoorsnede,
+  inVlak,
   draaiing,
   koppelingVanPlan,
   leesGegevens,
+  maakDoorsnede,
   maakKoppeling,
   modelPunt,
   opNiveau,
@@ -32,15 +37,24 @@ import {
   type TekeningenGegevens,
 } from "./koppeling";
 import { openPdf } from "./pdf";
-import { velVanPagina, velVanSvg, type Vel } from "./vel";
+import { papierDoorzichtig, velVanPagina, velVanSvg, type Vel } from "./vel";
 import { bladVlak, ruimVlakOp } from "./vlak";
 import "./tekeningen.css";
 
 /** A pin shows this much of the title of its issue. */
 const LABEL_TEKENS = 22;
 
-/** The steps of linking: a point on the sheet, the same point in the model, and again for a second point. */
-type Stap = { blad: Punt[]; model: Vec3[] };
+/**
+ * The steps of linking: a point on the sheet, the same point in the model, and again for a second point. `staand` links
+ * a section or an elevation, which stands upright in the model.
+ */
+type Stap = { blad: Punt[]; model: Vec3[]; staand: boolean };
+
+/** At most this many drawings lie or stand in the 3D view at once. */
+const MAX_IN_3D = 12;
+/** The longest side of a drawing as a texture in the 3D view (pixels). */
+const TEXTUUR_PIXELS = 4096;
+type Textuur = { beeld: HTMLCanvasElement; breedte: number; hoogte: number };
 
 /**
  * The tab of the drawings, next to the 3D view: the PDFs of the model folder, each linked to a level by hand, and the
@@ -60,7 +74,9 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   const [elementPunt, setElementPunt] = useState<Punt | null>(null);
   const [assetsAan, setAssetsAan] = useState(false);
   const [assetMerken, setAssetMerken] = useState<Merk[]>([]);
-  const [gerenderd, setGerenderd] = useState<HTMLCanvasElement | null>(null);
+  /** The drawings rendered for the 3D view, by drawing and version; `texturenStand` counts up when one is added. */
+  const texturen = useRef(new Map<string, Textuur | "bezig">());
+  const [texturenStand, setTexturenStand] = useState(0);
   const coordinatie = host.coordinatie;
   const [issuesAan, setIssuesAan] = useState(true);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -105,7 +121,6 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   // Open the chosen drawing: the first page of a PDF, or the plan of a storey.
   useEffect(() => {
     setVel(null);
-    setGerenderd(null);
     setPaginas({ nummer: 1, totaal: 1 });
     if (!open) return;
     let weg = false;
@@ -155,14 +170,15 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
       setCamera(null);
       return;
     }
+    const vlak = koppeling?.vlak;
     const werkBij = () => {
       const c = beeld.camera();
-      setCamera(c ? cameraOpBlad(tr, c) : null);
+      setCamera(c ? (vlak ? cameraOpDoorsnede(tr, vlak, c) : cameraOpBlad(tr, c)) : null);
     };
     werkBij();
     beeld.opCamera(werkBij);
     return () => beeld.opCamera(null);
-  }, [tr, beeld]);
+  }, [tr, koppeling, beeld]);
 
   // The selected element on the sheet ("3D on 2D").
   useEffect(() => {
@@ -170,7 +186,10 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
     if (!tr || !selectie) return;
     let weg = false;
     void beeld.midden([{ bestand: selectie.bron.sleutel, globalid: selectie.globalid }]).then((p) => {
-      if (!weg && p && koppeling && opNiveau(p[2], koppeling)) setElementPunt(tr.naarBlad([p[0], p[1]]));
+      if (weg || !p || !koppeling) return;
+      // On a section or elevation the element shows wherever it is; on a plan only on its level.
+      if (koppeling.vlak) setElementPunt(tr.naarBlad(inVlak(koppeling.vlak, p)));
+      else if (opNiveau(p[2], koppeling)) setElementPunt(tr.naarBlad([p[0], p[1]]));
     });
     return () => {
       weg = true;
@@ -180,7 +199,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   // The assets of the register on this level, as markers on the sheet.
   useEffect(() => {
     setAssetMerken([]);
-    if (!tr || !koppeling || !assetsAan || !host.opslag) return;
+    if (!tr || !koppeling || koppeling.vlak || !assetsAan || !host.opslag) return;
     let weg = false;
     void (async () => {
       const register = leesRegister((await host.opslag!.laad("assets")).gegevens);
@@ -221,7 +240,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   const plekken = gegevens?.plekken;
   useEffect(() => {
     setIssuePunten([]);
-    if (!tr || !koppeling || !issuesAan || !plekken) return;
+    if (!tr || !koppeling || koppeling.vlak || !issuesAan || !plekken) return;
     let weg = false;
     void issuesOpBlad(topics, plekken, tr, koppeling, beeld.midden).then((punten) => !weg && setIssuePunten(punten));
     return () => {
@@ -272,16 +291,64 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
     beeld.naarCamera(cameraOpPunt(tr, koppeling, issue.punt, beeld.camera()));
   };
 
-  // The drawing as a plane in 3D, when asked.
+  // Every drawing that is asked into the 3D view, with its link: plans lie on their level, sections stand upright.
+  const in3d = useMemo(() => {
+    const pdfs: Tekening[] = (documenten ?? []).map((d) => ({ soort: "pdf", sleutel: d.bron.sleutel, naam: d.naam, doc: d }));
+    return [...plannen, ...pdfs]
+      .flatMap((tekening) => {
+        const k = gegevens?.koppelingen[tekening.sleutel];
+        if (!k?.in3d) return [];
+        const link = tekening.soort === "model" ? koppelingVanPlan(tekening.plan, true) : k;
+        const versie = tekening.soort === "model" ? `${tekening.bron.versie}/${tekening.plan.naam}` : tekening.doc.bron.versie;
+        return [{ tekening, koppeling: link, textuur: `${tekening.sleutel}@${versie}` }];
+      })
+      .slice(0, MAX_IN_3D);
+  }, [plannen, documenten, gegevens]);
+
+  // Render what is not rendered yet: the first page of a PDF, or the plan, at the size of a texture.
   useEffect(() => {
-    if (!tr || !koppeling?.in3d || !gerenderd || !vel) return;
-    const vlak = bladVlak(gerenderd, vel.breedte, vel.hoogte, tr, koppeling, beeld.naarDrie);
-    overlay.toon(vlak);
+    for (const { tekening, textuur } of in3d) {
+      if (texturen.current.has(textuur)) continue;
+      texturen.current.set(textuur, "bezig");
+      void (async () => {
+        const beeldVan = document.createElement("canvas");
+        let pdf: PDFDocumentProxy | null = null;
+        try {
+          let blad: Vel;
+          if (tekening.soort === "model") {
+            blad = velVanSvg(await host.laad(tekening.bron, tekening.plan.naam), tekening.plan.breedte, tekening.plan.hoogte);
+          } else {
+            pdf = await openPdf(await host.documenten!.laad(tekening.doc.bron));
+            blad = velVanPagina(await pdf.getPage(1));
+          }
+          await blad.teken(beeldVan, TEXTUUR_PIXELS).klaar;
+          papierDoorzichtig(beeldVan);
+          texturen.current.set(textuur, { beeld: beeldVan, breedte: blad.breedte, hoogte: blad.hoogte });
+          setTexturenStand((n) => n + 1);
+        } catch (e) {
+          texturen.current.delete(textuur);
+          setFout(describe(e));
+        } finally {
+          void pdf?.destroy();
+        }
+      })();
+    }
+  }, [in3d, host]);
+
+  useEffect(() => {
+    const groep = new Group();
+    for (const { koppeling: k, textuur } of in3d) {
+      const klaar = texturen.current.get(textuur);
+      const kt = transform(k.punten);
+      if (klaar && klaar !== "bezig" && kt) groep.add(bladVlak(klaar.beeld, klaar.breedte, klaar.hoogte, kt, k, beeld.naarDrie));
+    }
+    if (!groep.children.length) return;
+    overlay.toon(groep);
     return () => {
       overlay.toon(null);
-      ruimVlakOp(vlak);
+      for (const vlak of groep.children) ruimVlakOp(vlak as Parameters<typeof ruimVlakOp>[0]);
     };
-  }, [tr, koppeling, gerenderd, vel, overlay, beeld]);
+  }, [in3d, texturenStand, overlay, beeld]);
 
   useEffect(() => () => beeld.prikPunt(null), [beeld]);
 
@@ -312,11 +379,16 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
       }
       setStap(null);
       if (!open) return;
-      const k = maakKoppeling(
-        [volgende.blad[0], volgende.blad[1]],
-        [volgende.model[0], volgende.model[1]],
-        koppeling?.verdieping ?? raadVerdieping(open.naam, verdiepingen),
-      );
+      const bladPunten: [Punt, Punt] = [volgende.blad[0], volgende.blad[1]];
+      const modelPunten: [Vec3, Vec3] = [volgende.model[0], volgende.model[1]];
+      if (volgende.staand) {
+        // A section or elevation only shows in the model, so it goes into the 3D view at once.
+        const k = maakDoorsnede(bladPunten, modelPunten);
+        if (!k) setFout(t("tekeningen.punten_boven_elkaar"));
+        else zetKoppeling(open.sleutel, k);
+        return;
+      }
+      const k = maakKoppeling(bladPunten, modelPunten, koppeling?.verdieping ?? raadVerdieping(open.naam, verdiepingen));
       if (!k) setFout(t("tekeningen.punten_te_dicht"));
       else zetKoppeling(open.sleutel, { ...k, in3d: koppeling?.in3d ?? false });
     });
@@ -336,13 +408,17 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
       setPlaatsen({ blad: punt });
       return;
     }
-    if (tr && koppeling) beeld.naarCamera(cameraOpPunt(tr, koppeling, punt, beeld.camera()));
+    if (!tr || !koppeling) return;
+    const { vlak } = koppeling;
+    // On a plan you walk to the point; a section or elevation you look at, square on.
+    if (vlak) beeld.naarCamera(cameraVoorDoorsnede(tr, { ...koppeling, vlak }, punt, beeld.camera()));
+    else beeld.naarCamera(cameraOpPunt(tr, koppeling, punt, beeld.camera()));
   };
 
-  const begin = () => {
+  const begin = (staand: boolean) => {
     setFout(null);
     beeld.prikPunt(null);
-    setStap({ blad: [], model: [] });
+    setStap({ blad: [], model: [], staand });
   };
   const stop = () => {
     beeld.prikPunt(null);
@@ -418,7 +494,9 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
                     >
                       <span className="tekeningen__naam">{d.naam}</span>
                       <span className={`tekeningen__label${k ? " tekeningen__label--ok" : ""}`}>
-                        {k && kt
+                        {k?.vlak && kt
+                          ? t("tekeningen.gekoppeld_staand", { schaal: schaal(kt) })
+                          : k && kt
                           ? t("tekeningen.gekoppeld", { verdieping: k.verdieping ?? t("tekeningen.peil", { peil: k.hoogte.toFixed(2) }), schaal: schaal(kt) })
                           : t("tekeningen.niet_gekoppeld")}
                       </span>
@@ -436,7 +514,11 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
           <h3>{open.naam}</h3>
           {stap ? (
             <div className="tekeningen__stap">
-              <p>{t(`tekeningen.stap_${stap.blad.length > stap.model.length ? "model" : "blad"}`, { nummer: Math.max(stap.blad.length, stap.model.length + 1) })}</p>
+              <p>
+                {t(`tekeningen.stap_${stap.blad.length > stap.model.length ? (stap.staand ? "model_staand" : "model") : "blad"}`, {
+                  nummer: Math.max(stap.blad.length, stap.model.length + 1),
+                })}
+              </p>
               <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={stop}>
                 {t("tekeningen.annuleren")}
               </button>
@@ -445,16 +527,24 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
             <>
               {koppeling && tr ? (
                 <>
-                  <p className="viewer__hint">{t(open.soort === "model" ? "tekeningen.uit_model_hint" : "tekeningen.klik_hint")}</p>
+                  <p className="viewer__hint">
+                    {t(koppeling.vlak ? "tekeningen.staand_hint" : open.soort === "model" ? "tekeningen.uit_model_hint" : "tekeningen.klik_hint")}
+                  </p>
                   <dl className="tekeningen__feiten">
+                    <dt>{t("tekeningen.soort")}</dt>
+                    <dd>{t(koppeling.vlak ? "tekeningen.soort_staand" : "tekeningen.soort_plattegrond")}</dd>
                     <dt>{t("tekeningen.schaal")}</dt>
                     <dd>1:{schaal(tr)}</dd>
                     <dt>{t("tekeningen.draaiing")}</dt>
                     <dd>{draaiing(tr)}°</dd>
-                    <dt>{t("tekeningen.hoogte")}</dt>
-                    <dd>{koppeling.hoogte.toFixed(2)} m</dd>
+                    {!koppeling.vlak && (
+                      <>
+                        <dt>{t("tekeningen.hoogte")}</dt>
+                        <dd>{koppeling.hoogte.toFixed(2)} m</dd>
+                      </>
+                    )}
                   </dl>
-                  {open.soort === "pdf" && (
+                  {open.soort === "pdf" && !koppeling.vlak && (
                     <label className="oa-field">
                       <span className="oa-label">{t("tekeningen.verdieping")}</span>
                       <select
@@ -479,11 +569,13 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
                     />
                     {t("tekeningen.in3d")}
                   </label>
-                  <label className="tekeningen__vink">
-                    <input type="checkbox" checked={assetsAan} onChange={(e) => setAssetsAan(e.target.checked)} />
-                    {t("tekeningen.assets_tonen")}
-                  </label>
-                  {coordinatie && (
+                  {!koppeling.vlak && (
+                    <label className="tekeningen__vink">
+                      <input type="checkbox" checked={assetsAan} onChange={(e) => setAssetsAan(e.target.checked)} />
+                      {t("tekeningen.assets_tonen")}
+                    </label>
+                  )}
+                  {coordinatie && !koppeling.vlak && (
                     <>
                       <label className="tekeningen__vink">
                         <input type="checkbox" checked={issuesAan} onChange={(e) => setIssuesAan(e.target.checked)} />
@@ -524,7 +616,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
                   )}
                   {open.soort === "pdf" && (
                     <div className="tekeningen__acties">
-                      <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={begin}>
+                      <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={() => begin(Boolean(koppeling.vlak))}>
                         {t("tekeningen.opnieuw")}
                       </button>
                       <button
@@ -540,9 +632,14 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
               ) : (
                 <>
                   <p className="viewer__hint">{t("tekeningen.koppel_uitleg")}</p>
-                  <button type="button" className="oa-btn oa-btn--primary oa-btn--sm" onClick={begin} disabled={!gegevens}>
-                    {t("tekeningen.koppel")}
-                  </button>
+                  <div className="tekeningen__acties">
+                    <button type="button" className="oa-btn oa-btn--primary oa-btn--sm" onClick={() => begin(false)} disabled={!gegevens}>
+                      {t("tekeningen.koppel")}
+                    </button>
+                    <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={() => begin(true)} disabled={!gegevens}>
+                      {t("tekeningen.koppel_staand")}
+                    </button>
+                  </div>
                 </>
               )}
             </>
@@ -567,7 +664,6 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
           vel ? (
             <Blad
               vel={vel}
-              opGerenderd={setGerenderd}
               camera={stap ? null : camera}
               merken={merken}
               opKlik={opKlik}

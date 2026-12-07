@@ -11,12 +11,21 @@ export type Punt = [number, number];
 
 export type Paar = { blad: Punt; model: Punt };
 
+/** The vertical plane of a section or elevation: a point of the plan it stands on and the direction it runs in. */
+export type Vlak = { oorsprong: Punt; richting: Punt };
+
 export type Koppeling = {
   /** The storey of the model this drawing shows, as named in the model; only a label. */
   verdieping: string | null;
   /** Height of the floor of that level (IFC z), from the points picked in the model. */
   hoogte: number;
+  /**
+   * Of a plan: sheet against plan (x, y). Of a section or elevation (`vlak`): sheet against the plane, as the distance
+   * along its direction and the height (s, z).
+   */
   punten: [Paar, Paar];
+  /** Set for a section or an elevation: the drawing stands upright in the model on this plane. */
+  vlak?: Vlak;
   /** Show the drawing as a plane in the 3D view, at the height of its level. */
   in3d: boolean;
 };
@@ -152,6 +161,64 @@ export function cameraOpPunt(t: Transform, k: Koppeling, blad: Punt, vorige: Bcf
   };
 }
 
+/** How far in front of a section or elevation the camera stands to look at a point of it (metres). */
+const KIJKAFSTAND = 8;
+
+/**
+ * The link of a section or an elevation from four picked points: the drawing stands on the line through the two model
+ * points, running from the first to the second, so what is left on the sheet is left in the view. Null when the model
+ * points lie (nearly) above each other: then the line has no direction.
+ */
+export function maakDoorsnede(blad: [Punt, Punt], model: [Vec3, Vec3]): Koppeling | null {
+  const [p, q] = model;
+  const lengte = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (lengte < 0.05) return null;
+  const punten: [Paar, Paar] = [
+    { blad: blad[0], model: [0, p[2]] },
+    { blad: blad[1], model: [lengte, q[2]] },
+  ];
+  if (!transform(punten)) return null;
+  const vlak: Vlak = { oorsprong: [p[0], p[1]], richting: [(q[0] - p[0]) / lengte, (q[1] - p[1]) / lengte] };
+  return { verdieping: null, hoogte: Math.min(p[2], q[2]), punten, vlak, in3d: true };
+}
+
+/** A point of the model in the plane of a section: the distance along its direction and the height. */
+export function inVlak(vlak: Vlak, p: Vec3): Punt {
+  return [(p[0] - vlak.oorsprong[0]) * vlak.richting[0] + (p[1] - vlak.oorsprong[1]) * vlak.richting[1], p[2]];
+}
+
+/** Where a point of the sheet lies in the model: on the floor of the level of a plan, or in the plane of a section. */
+export function bladInModel(t: Transform, k: Koppeling, blad: Punt): Vec3 {
+  const [a, b] = t.naarModel(blad);
+  if (!k.vlak) return [a, b, k.hoogte];
+  return [k.vlak.oorsprong[0] + k.vlak.richting[0] * a, k.vlak.oorsprong[1] + k.vlak.richting[1] * a, b];
+}
+
+/** Where the camera is on a section or elevation (its place seen square on the plane), and where it looks in it. */
+export function cameraOpDoorsnede(t: Transform, vlak: Vlak, camera: BcfCamera): { punt: Punt; richting: Punt | null } {
+  const c = camera.perspective_camera;
+  const punt = t.naarBlad(inVlak(vlak, [c.camera_view_point.x, c.camera_view_point.y, c.camera_view_point.z]));
+  const d = c.camera_direction;
+  const inHetVlak: Punt = [d.x * vlak.richting[0] + d.y * vlak.richting[1], d.z];
+  return { punt, richting: Math.hypot(...inHetVlak) > 1e-3 ? t.richtingNaarBlad(inHetVlak) : null };
+}
+
+/** A camera in front of a section or elevation, looking square at a point of the sheet, the way the sheet is read. */
+export function cameraVoorDoorsnede(t: Transform, k: Koppeling & { vlak: Vlak }, blad: Punt, vorige: BcfCamera | null): BcfCamera {
+  const [x, y, z] = bladInModel(t, k, blad);
+  // Looking along this, the direction of the plane runs to the right.
+  const kijk: Punt = [-k.vlak.richting[1], k.vlak.richting[0]];
+  return {
+    perspective_camera: {
+      camera_view_point: { x: x - kijk[0] * KIJKAFSTAND, y: y - kijk[1] * KIJKAFSTAND, z },
+      camera_direction: { x: kijk[0], y: kijk[1], z: 0 },
+      camera_up_vector: { x: 0, y: 0, z: 1 },
+      field_of_view: vorige?.perspective_camera.field_of_view ?? 60,
+      aspect_ratio: vorige?.perspective_camera.aspect_ratio ?? 1,
+    },
+  };
+}
+
 /** The link from four picked points: two on the sheet, two in the model (their mean height is the level). */
 export function maakKoppeling(blad: [Punt, Punt], model: [Vec3, Vec3], verdieping: string | null): Koppeling | null {
   const punten: [Paar, Paar] = [
@@ -186,10 +253,15 @@ export function leesGegevens(waarde: unknown): TekeningenGegevens {
     if (gelezen.length !== 2 || gelezen.some((p) => !p.blad || !p.model)) continue;
     const punten = gelezen as [Paar, Paar];
     if (!transform(punten)) continue;
+    const v = r.vlak as Partial<Record<keyof Vlak, unknown>> | undefined;
+    const oorsprong = punt(v?.oorsprong);
+    const richting = punt(v?.richting);
+    if (v && (!oorsprong || !richting || Math.abs(Math.hypot(...richting) - 1) > 1e-3)) continue;
     uit.koppelingen[sleutel] = {
       verdieping: typeof r.verdieping === "string" ? r.verdieping : null,
       hoogte: typeof r.hoogte === "number" && Number.isFinite(r.hoogte) ? r.hoogte : 0,
       punten,
+      ...(oorsprong && richting ? { vlak: { oorsprong, richting } } : {}),
       in3d: r.in3d === true,
     };
   }

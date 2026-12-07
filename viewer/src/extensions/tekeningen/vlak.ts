@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import type { Vec3 } from "../../model/bcf";
-import type { Koppeling, Transform } from "./koppeling";
+import { bladInModel, type Koppeling, type Transform } from "./koppeling";
 
 /** Just above the floor, so the drawing does not flicker with the slab. */
 const BOVEN_VLOER = 0.02;
 
 /**
- * The drawing as a plane in the 3D view, at the height of its level ("2D in 3D"): the four corners of the sheet go
- * through the link to the plan, and through `naarDrie` into the scene.
+ * The drawing as a plane in the 3D view ("2D in 3D"): a plan lies at the height of its level, a section or elevation
+ * stands upright on its line. The four corners of the sheet go through the link into the model, and through `naarDrie`
+ * into the scene.
  */
 export function bladVlak(
   beeld: HTMLCanvasElement,
@@ -17,7 +18,7 @@ export function bladVlak(
   k: Koppeling,
   naarDrie: (p: Vec3) => Vec3,
 ): THREE.Mesh {
-  const z = k.hoogte + BOVEN_VLOER;
+  const optillen = k.vlak ? 0 : BOVEN_VLOER;
   const hoeken: [number, number][] = [
     [0, 0],
     [breedte, 0],
@@ -25,8 +26,8 @@ export function bladVlak(
     [0, hoogte],
   ];
   const posities = hoeken.flatMap(([u, v]) => {
-    const [x, y] = t.naarModel([u, v]);
-    return naarDrie([x, y, z]);
+    const [x, y, z] = bladInModel(t, k, [u, v]);
+    return naarDrie([x, y, z + optillen]);
   });
   const geometrie = new THREE.BufferGeometry();
   geometrie.setAttribute("position", new THREE.Float32BufferAttribute(posities, 3));
@@ -39,7 +40,9 @@ export function bladVlak(
     map: textuur,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.85,
+    // The paper of the sheet is see-through (papierDoorzichtig); what is nearly so is left out altogether.
+    alphaTest: 0.05,
+    opacity: 0.9,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,

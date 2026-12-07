@@ -409,8 +409,8 @@
     "gekoppeld": "Gekoppeld · {{verdieping}} · 1:{{schaal}}",
     "niet_gekoppeld": "Niet gekoppeld",
     "peil": "peil {{peil}}",
-    "koppel": "Koppelen aan het model",
-    "koppel_uitleg": "Koppel de tekening aan een verdieping: klik een punt op de tekening en daarna hetzelfde punt in het model, twee keer. Kies punten ver uit elkaar, zoals twee hoeken van het gebouw.",
+    "koppel": "Koppelen als plattegrond",
+    "koppel_uitleg": "Koppel de tekening aan het model: klik een punt op de tekening en daarna hetzelfde punt in het model, twee keer. Kies punten ver uit elkaar, zoals twee hoeken van het gebouw. Een plattegrond komt op zijn verdieping te liggen, een doorsnede of gevel komt rechtop te staan.",
     "stap_blad": "Klik punt {{nummer}} op de tekening.",
     "stap_model": "Klik nu punt {{nummer}} in het 3D-model, op de vloer.",
     "annuleren": "Annuleren",
@@ -435,7 +435,15 @@
     "issue_nieuw": "Nieuw issue op deze plek",
     "issue_open": "Issue openen",
     "issue_plek_weg": "Van de tekening halen",
-    "issue_sluit": "Sluiten"
+    "issue_sluit": "Sluiten",
+    "koppel_staand": "Koppelen als doorsnede of gevel",
+    "stap_model_staand": "Klik nu punt {{nummer}} in het 3D-model, op de gevel of langs de snijlijn.",
+    "punten_boven_elkaar": "De punten in het model liggen recht boven elkaar. Kies twee punten die ook horizontaal uit elkaar liggen, zoals twee hoeken van de gevel.",
+    "staand_hint": "Deze tekening staat rechtop in het model. Klik op de tekening om er recht voor te gaan staan. De groene stip is de camera, gezien in het vlak van de tekening.",
+    "soort": "Soort",
+    "soort_plattegrond": "Plattegrond",
+    "soort_staand": "Doorsnede of gevel",
+    "gekoppeld_staand": "Gekoppeld · doorsnede of gevel · 1:{{schaal}}"
   },
   "assets": {
     "titel": "Assets ({{aantal}})",

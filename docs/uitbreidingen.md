@@ -72,7 +72,14 @@ een PDF met leesrecht, zoals bij de delen van een model (de werkplek-app opent z
 
 ![Issues als punaise op de plattegrond, met het gekozen issue in het paneel](schermen/issues-op-tekening.jpg)
 
-- **De tekening in 3D.** Met **Tekening in 3D tonen** ligt de tekening als vlak op het vloerpeil in het model.
+- **De tekening in 3D.** Met **Tekening in 3D tonen** ligt een plattegrond als vlak op het vloerpeil in het model. Het
+  papier is doorzichtig: alleen de lijnen en vlakken van de tekening liggen over het model. Meer tekeningen kunnen
+  tegelijk in 3D staan (hoogstens 12), ook als een andere tekening open is; van een PDF is dat de eerste pagina.
+- **Doorsneden en gevels rechtop.** Met **Koppelen als doorsnede of gevel** klik je twee punten op de tekening en
+  dezelfde twee in het model, op de gevel of langs de snijlijn. De tekening komt rechtop op de lijn door die twee punten
+  te staan, van het eerste naar het tweede punt, zodat links op de tekening links in beeld is. De groene stip toont de
+  camera in het vlak van de tekening (de plek langs de gevel en de hoogte); een klik op de tekening zet de camera 8 m
+  recht voor dat punt. Assets en issues staan alleen op plattegronden.
 - Een koppeling hoort bij het bestand, niet bij de versie: een nieuwe revisie van de PDF houdt haar koppeling.
 - **Plattegronden uit het model.** Bij het omzetten snijdt de kern per verdieping een plattegrond uit het IFC (met
   IFClite, 1,2 m boven het vloerpeil). Ze staan bovenaan de lijst onder **Uit het model** en zijn vanzelf gekoppeld: de
@@ -82,6 +89,8 @@ een PDF met leesrecht, zoals bij de delen van een model (de werkplek-app opent z
 ![Een plattegrond die uit het model gesneden is, met de camera erop](schermen/plattegrond-uit-model.jpg)
 
 ![De tekening als vlak in het model](schermen/tekeningen-in-3d.jpg)
+
+![Een geveltekening rechtop op de gevel, met een plattegrond in het model](schermen/gevel-in-3d.jpg)
 
 De plattegronden staan naast de delen van het model (`plattegrond-<n>.svg`) en in `index.json` onder `plattegronden`:
 per plattegrond de naam, de verdieping (GlobalId en naam), het vloerpeil, de schaal (1:100, bij grote gebouwen 1:200 of
@@ -96,6 +105,9 @@ Gegevens (`viewer/src/extensions/tekeningen/koppeling.ts`), onder de id `tekenin
        "verdieping": "01 eerste verdieping", "hoogte": 3.2, "in3d": false,
        "punten": [{"blad": [u, v], "model": [x, y]}, {"blad": [u, v], "model": [x, y]}]}},
      "plekken": {"<guid van het issue>": [x, y, z]}}
+
+Een doorsnede of gevel heeft daarnaast `"vlak": {"oorsprong": [x, y], "richting": [dx, dy]}`; haar `punten` zetten het
+vel dan tegen het vlak (de afstand langs de richting en de hoogte) in plaats van tegen de plattegrond.
 
 `blad` is in PDF-punten vanaf linksboven, `model` in IFC-wereldcoördinaten.
 
