@@ -45,6 +45,8 @@ SuperCloud leest wie de modelmap mag lezen en bewaart wie erin mag schrijven; in
 
 De PDF's van de modelmap (ook in submappen) komen uit `GET /lokaal/documenten` en `GET /lokaal/document?sleutel&versie`,
 in de SuperCloud uit `openaec_bim.api.documenten(map)`, en in de werkplek uit `bim.documenten` en `bim.document_laad {bron}`.
+De bytes haalt de gastpagina met `openaec_bim.api.document_adres(bestand, versie)`: een kortlevend leesadres, alleen voor
+een PDF met leesrecht, zoals bij de delen van een model (de werkplek-app opent zelf geen bestanden).
 
 ## Tekeningen
 
@@ -167,9 +169,8 @@ die twee nog doorgeven aan de API.
 
 ## Nog niet, voor Tekeningen en Assets
 
-- **De werkplek.** De gastpagina van de werkplek (in `openaec-bench`) moet de berichten `bim.documenten`,
-  `bim.document_laad`, `bim.uitbreiding` en `bim.uitbreiding_bewaar` nog doorgeven; tot dan werken Tekeningen en Assets
-  alleen lokaal.
+- **De werkplek.** De gastpagina van de werkplek (in `openaec-bench`) geeft de berichten door vanaf de versie die deze
+  bundel vastpint; een klantsite heeft daarnaast deze versie van `openaec_bim` nodig.
 - **De versiekoppeling.** Een asset volgt haar element op GlobalId; de terugval van de versiekoppeling (als een exporteur
   GlobalIds verandert) gebruikt het register nog niet.
 - **Tekeningen**: doorsneden en aanzichten verticaal in het model zetten, automatisch een plattegrond snijden als er geen

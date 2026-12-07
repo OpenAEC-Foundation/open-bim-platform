@@ -1,4 +1,5 @@
-"""Kortlevende, ondertekende leestokens voor de delen van een omzetting: één deel, één gebruiker, een paar minuten.
+"""Kortlevende, ondertekende leestokens voor de delen van een omzetting en voor PDF's uit de modelmap: één deel of
+document, één gebruiker, een paar minuten.
 
 De gastpagina haalt de bytes zonder cookies met `openaec_bim.api.lees?token=…` en geeft ze aan het frame (dat zelf
 nooit een adres of token krijgt). Zelfde opzet als de leestokens van de werkplek.
@@ -37,6 +38,13 @@ def maak(gegevens: dict) -> str:
 def nieuw(afgeleid: str, deel: str, gebruiker: str) -> str:
 	return maak(
 		{"a": afgeleid, "d": deel, "u": gebruiker, "s": frappe.local.site, "e": int(time.time()) + GELDIG_SECONDEN}
+	)
+
+
+def document(bestand: str, versie: int, gebruiker: str) -> str:
+	"""Een token voor één versie van een PDF uit Storage (zonder `a`: dat is een deel van een omzetting)."""
+	return maak(
+		{"b": bestand, "v": versie, "u": gebruiker, "s": frappe.local.site, "e": int(time.time()) + GELDIG_SECONDEN}
 	)
 
 

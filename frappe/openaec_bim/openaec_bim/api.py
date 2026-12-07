@@ -29,6 +29,10 @@ class DeelOnbekend(frappe.DoesNotExistError):
 	pass
 
 
+class DocumentOnbekend(frappe.DoesNotExistError):
+	pass
+
+
 def _vereis_plek(ruimte: str, map_: str | None, bestand: str | None = None) -> None:
 	from openaec_storage.rechten import vereis_op_plek
 
@@ -101,7 +105,7 @@ def _model(bestand: dict, discipline: str, doc) -> dict:
 @frappe.whitelist(methods=["POST"])
 def documenten(map: str) -> list[dict]:
 	"""De PDF's in de modelmap en haar submappen (tekeningen, handleidingen), in de vorm van de viewer
-	(`DocumentInfo`); de gastpagina leest de bytes zelf uit Storage."""
+	(`DocumentInfo`); de bytes haalt de gastpagina met `document_adres`."""
 	map_doc = _modelmap(map)
 	return [
 		{
@@ -162,26 +166,50 @@ def lees_adres(bestand: str, versie: str, deel: str) -> dict:
 	return {"adres": f"/api/method/openaec_bim.api.lees?token={quote(token)}", "bytes": cint(gevonden["bytes"])}
 
 
+def _pdf(bestand: str, versie) -> dict:
+	"""De opslag van één versie van een PDF waar de gebruiker leesrecht op heeft: `{s3_sleutel, grootte}`."""
+	doc = _bestand(bestand)
+	if not doc.naam.lower().endswith(".pdf"):
+		raise DocumentOnbekend(_("Dit is geen PDF."))
+	gegevens = frappe.db.get_value(
+		"Bestandsversie", {"bestand": doc.name, "volgnummer": cint(versie)}, ["s3_sleutel", "grootte"], as_dict=True
+	)
+	if not gegevens or not gegevens.s3_sleutel:
+		raise DocumentOnbekend(_("Deze versie van het document bestaat niet."))
+	return gegevens
+
+
+@frappe.whitelist(methods=["POST"])
+def document_adres(bestand: str, versie: str) -> dict:
+	"""Een kortlevend adres op deze site voor de bytes van een PDF (een tekening, een handleiding), zoals bij de delen
+	van een model; de werkplek-app opent zelf geen bestanden, dus het leesadres van de werkplek kan het niet zijn."""
+	gegevens = _pdf(bestand, versie)
+	token = leestoken.document(bestand, cint(versie), frappe.session.user)
+	return {"adres": f"/api/method/openaec_bim.api.lees?token={quote(token)}", "bytes": cint(gegevens.grootte)}
+
+
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def lees(token: str | None = None):
-	"""Stroom de bytes van één deel. Alleen zonder sessie (de gastpagina haalt dit zonder cookies), met een geldig
-	token; de rechten van Storage worden met de gebruiker uit het token opnieuw gecontroleerd."""
+	"""Stroom de bytes van één deel of één document. Alleen zonder sessie (de gastpagina haalt dit zonder cookies), met
+	een geldig token; de rechten van Storage worden met de gebruiker uit het token opnieuw gecontroleerd."""
 	gegevens = leestoken.lees(token or "")
 	aanroeper = frappe.session.user
 	if aanroeper != "Guest":
 		frappe.throw(_("Dit adres is alleen voor de werkplek."), frappe.PermissionError)
-	doc = frappe.get_doc(afgeleid.DOCTYPE, gegevens["a"])
+	doc = None if gegevens.get("b") else frappe.get_doc(afgeleid.DOCTYPE, gegevens["a"])
 	frappe.set_user(gegevens["u"])
 	try:
-		_bestand(doc.bestand)
+		pdf = _pdf(gegevens["b"], gegevens["v"]) if doc is None else _bestand(doc.bestand)
 	finally:
 		frappe.set_user(aanroeper)
-	if doc.status != "klaar":
+	if doc is None:
+		sleutel = pdf.s3_sleutel
+	elif doc.status != "klaar":
 		frappe.throw(_("Deze link is ongeldig of verlopen."), frappe.PermissionError)
+	else:
+		sleutel = f"{doc.prefix}/{gegevens['d']}"
 	try:
-		antwoord = requests.get(
-			afgeleid.leesadres(f"{doc.prefix}/{gegevens['d']}", 600), stream=True, timeout=TIMEOUT, allow_redirects=False
-		)
+		antwoord = requests.get(afgeleid.leesadres(sleutel, 600), stream=True, timeout=TIMEOUT, allow_redirects=False)
 	except requests.RequestException as fout:
 		frappe.logger("openaec_bim").warning("opslag onbereikbaar bij lezen: %s", type(fout).__name__)
 		frappe.throw(_("De opslag is tijdelijk niet bereikbaar."))

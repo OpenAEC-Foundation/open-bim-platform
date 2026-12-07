@@ -170,6 +170,35 @@ class TestApi(IntegrationTestCase):
 		with self.assertRaises(api.DeelOnbekend):
 			api.lees_adres(bestand=self.wand, versie="1", deel="deel-9.frag")
 
+	def test_documenten_en_hun_bytes(self):
+		pdf = upload(self.ruimte, "A-101.pdf", b"%PDF-1.7 plattegrond", map_naam=self.sub)["bestand"]
+		self.assertEqual(
+			api.documenten(map=self.map),
+			[{"bron": {"soort": "bestand", "sleutel": pdf, "versie": "1"}, "naam": "A-101", "map": "Constructie", "bytes": 20}],
+		)
+		adres = api.document_adres(bestand=pdf, versie="1")
+		self.assertEqual(adres["bytes"], 20)
+		frappe.set_user("Guest")
+		respons = api.lees(token=unquote(adres["adres"].split("token=", 1)[1]))
+		self.assertEqual(b"".join(respons.response), b"%PDF-1.7 plattegrond")
+
+	def test_document_adres_alleen_voor_een_pdf_met_leesrecht(self):
+		pdf = upload(self.ruimte, "A-101.pdf", b"%PDF-1.7", map_naam=self.map)["bestand"]
+		with self.assertRaises(api.DocumentOnbekend):
+			api.document_adres(bestand=self.wand, versie="1")
+		with self.assertRaises(api.DocumentOnbekend):
+			api.document_adres(bestand=pdf, versie="2")
+		frappe.set_user(self.buiten)
+		with self.assertRaises(frappe.PermissionError):
+			api.document_adres(bestand=pdf, versie="1")
+
+	def test_een_documenttoken_van_iemand_zonder_rechten_leest_niets(self):
+		pdf = upload(self.ruimte, "A-101.pdf", b"%PDF-1.7", map_naam=self.map)["bestand"]
+		token = leestoken.document(pdf, 1, self.buiten)
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			api.lees(token=token)
+
 	def test_eigenschappen_met_de_index_en_zijn_sha256(self):
 		api.project(map=self.map)
 		self.maak_klaar(self.wand, sqlite=b"DE INDEX")
