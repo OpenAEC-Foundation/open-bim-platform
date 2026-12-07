@@ -23,7 +23,7 @@ Dalux bestaat uit vier producten op één projectomgeving:
 | De tekening als vlak in het 3D-model ("2D op 3D") | 🆕 | Tekeningen |
 | Modelobjecten op de tekening ("3D op 2D") | 🆕 het geselecteerde element en de assets; nog niet alle objecten | Tekeningen |
 | Doorsneden en aanzichten verticaal in het model zetten | ⬜ | |
-| Een plattegrond die automatisch uit het model gesneden wordt als er geen PDF is | ⬜ | |
+| Een plattegrond die automatisch uit het model gesneden wordt als er geen PDF is | 🆕 per verdieping, bij het omzetten (IFClite in de kern), vanzelf gekoppeld | Tekeningen |
 | Hyperlinks tussen tekeningen (een detailverwijzing opent het detail) | ⬜ | |
 | Taken en opmerkingen met een plek op de tekening én een element in het model | ⬜ issues hebben al elementen en een standpunt (BCF), nog geen plek op een tekening | |
 | Documenten aan een object of een opgeslagen filter hangen, met een QR-code | 🆕 documenten aan een asset; geen QR-code | Assets |
@@ -91,13 +91,39 @@ Dalux bestaat uit vier producten op één projectomgeving:
 
 ## Volgorde voor de rest
 
-1. **De werkplek**: de gastpagina geeft `bim.documenten`, `bim.document_laad`, `bim.uitbreiding` en
-   `bim.uitbreiding_bewaar` door, zodat Tekeningen en Assets ook in een klantomgeving werken.
+1. **De werkplek** (gedaan, openaec-bench#223): de gastpagina geeft de berichten van Tekeningen, Assets en Woningen
+   door.
 2. **Issues op de tekening**: een issue krijgt een plek op een tekening naast zijn elementen, en de issues van een
    verdieping staan als punaise op de tekening. Dat is de kern van Dalux Field (opleverpunten).
 3. **Snijden en meten** in de viewer, en kleuren op een vrije eigenschap: dagelijks gereedschap.
 4. **Assets naar het beheer**: werkopdrachten in het ERP, QR-codes, COBie, en de terugval van de versiekoppeling.
-5. **Tekeningen verder**: doorsneden verticaal in het model, automatisch gesneden plattegronden, revisies vergelijken,
-   markeringen.
+5. **Tekeningen verder**: doorsneden verticaal in het model (IFClite kan ze snijden), revisies vergelijken, markeringen.
 6. **Checklists en keuringsplannen**, als eigen uitbreiding, met de plek op tekening en model zoals bij issues.
 7. **Goedkeuring en ISO 19650** (fase 2 van het ontwerp).
+
+## Het doel: een volledige omgeving, zoals ACC, Trimble Connect en BIMsight
+
+De eigenaar wil dat het platform een volledige projectomgeving wordt, in de lijn van Autodesk Construction Cloud,
+Trimble Connect (Tekla) en Tekla BIMsight. De techniek daarvoor: **fragments in de viewer, IFClite en IfcOpenShell in de
+kern** (zie [metingen/2026-ifclite-plattegronden.md](metingen/2026-ifclite-plattegronden.md)). Onderstaande lijst komt
+uit algemene kennis van die producten en is niet opnieuw tegen hun sites gecontroleerd.
+
+| Wat die omgevingen bieden | Platform |
+|---|---|
+| Inloggen, projecten, rechten per map | ✅ via de SuperCloud (SSO, Storage); in de werkplek met de sessie van de gebruiker |
+| Modellen samenvoegen en bekijken | ✅ |
+| Botsingscontrole met regels, groepen en verloop | ✅ |
+| Issues met standpunten, BCF in en uit | ✅ |
+| Tekeningen naast het model, plattegronden uit het model | 🆕 |
+| Assets en onderhoud | 🆕 |
+| Snijden, meten, stramien, opgeslagen weergaven | ⬜ |
+| Opmerkingen en markeringen op tekeningen, issues op de tekening | ⬜ |
+| Versies vergelijken (model en tekening) | ⬜ de versiekoppeling is er; IFClite kan op inhoud vergelijken |
+| Goedkeuringsstromen, verzendstaten, ISO 19650 | ⬜ fase 2 |
+| Modelcontrole op eisen (IDS, ILS) | ⬜ IFClite en IfcOpenShell kunnen IDS controleren |
+| Vragen aan de ontwerper (RFI), vergaderingen, taken | ⬜ |
+| Checklists, keuringen, dagrapport op de bouwplaats | ⬜ |
+| Hoeveelheden en kosten uit het model | ⬜ de hoeveelheden staan in de eigenschappen-index |
+| Dashboards over issues en botsingen | ⬜ het verloop van botsingen is er |
+| Mobiel en offline | ⬜ |
+| Een openbare API en koppelingen | ✅ BCF-API; ⬜ de rest (issue 9) |

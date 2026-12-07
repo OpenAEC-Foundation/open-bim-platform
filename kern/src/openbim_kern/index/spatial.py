@@ -99,6 +99,21 @@ def summarize(model: ifcopenshell.file) -> dict[str, Any]:
     }
 
 
+def storey_levels(model: ifcopenshell.file) -> list[dict[str, Any]]:
+    """The storeys with the height of their floor (world z in metres), lowest first: where a floor plan is cut."""
+    scale = ifcopenshell.util.unit.calculate_unit_scale(model)
+    levels = []
+    for storey in model.by_type("IfcBuildingStorey"):
+        if storey.ObjectPlacement is None:
+            continue
+        try:
+            z = float(ifcopenshell.util.placement.get_local_placement(storey.ObjectPlacement)[2, 3])
+        except Exception:  # noqa: BLE001 - a storey with a malformed placement gets no plan
+            continue
+        levels.append({"globalid": storey.GlobalId, "naam": storey.Name or storey.GlobalId, "peil": z * scale})
+    return sorted(levels, key=lambda level: level["peil"])
+
+
 def merge_spatial_trees(trees: list[dict[str, Any]]) -> dict[str, Any]:
     """One tree from the trees of the parts of a split file: children are united by GlobalId."""
     merged = copy.deepcopy(trees[0])

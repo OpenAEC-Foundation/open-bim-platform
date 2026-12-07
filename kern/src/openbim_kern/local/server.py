@@ -29,8 +29,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import CONVERTER_VERSION
 from ..calls import validation_error
+from ..converter import PLAN_NAME
 from ..errors import KernError
-from ..tools.omzetten import BASE_TARGETS, planned_parts
+from ..tools.omzetten import BASE_TARGETS, MAX_PLANS, planned_parts
 
 DERIVED = ".afgeleid"
 VITE_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -38,7 +39,7 @@ LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 CHUNK_BYTES = 8 * 1024 * 1024
 _KERN_TIMEOUT = httpx.Timeout(30.0, read=300.0)
 _VERSION = re.compile(r"[0-9a-f]{12}")
-_PART = re.compile(r"model\.frag|deel-[1-9][0-9]*\.frag")
+_PART = re.compile(rf"model\.frag|deel-[1-9][0-9]*\.frag|{PLAN_NAME.pattern}")
 # The neighbourhood of the housing extension: a file of the project itself, next to the models.
 WONINGEN = "woningen.json"
 MAX_WONINGEN_BYTES = 2 * 1024 * 1024
@@ -300,10 +301,11 @@ class _Project:
             size = path.stat().st_size
             parts = planned_parts(size)
             frags = [f"deel-{i}.frag" for i in range(1, parts + 1)] if parts else ["model.frag"]
+            plans = [f"plattegrond-{i}.svg" for i in range(1, MAX_PLANS + 1)]
             target = self.derived_rel(sleutel, sha[:12])
             body = {
                 "bron": {"url": self.url(sleutel), "sha256": sha, "grootte": size},
-                "doelen": {name: self.url(f"{target}/{name}") for name in [*BASE_TARGETS, *frags]},
+                "doelen": {name: self.url(f"{target}/{name}") for name in [*BASE_TARGETS, *frags, *plans]},
             }
             r = self.call_kern("POST", "/v1/tools/omzetten", json=body)
             if r.status_code != 202:

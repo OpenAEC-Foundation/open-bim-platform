@@ -426,7 +426,9 @@
     "assets_tonen": "Show assets on the drawing",
     "opnieuw": "Link again",
     "ontkoppel": "Remove link",
-    "pagina": "Page {{nummer}} of {{totaal}}"
+    "pagina": "Page {{nummer}} of {{totaal}}",
+    "uit_model": "From the model",
+    "uit_model_hint": "This floor plan was cut from the model and comes linked. Click it to stand there in 3D."
   },
   "assets": {
     "titel": "Assets ({{aantal}})",

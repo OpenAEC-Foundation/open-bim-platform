@@ -136,6 +136,11 @@ def test_convert_then_ready(local, ifc_small):
     derived = local.root / ".afgeleid" / WALL_MODEL / model["bron"]["versie"] / CONVERTER_VERSION
     assert (derived / "model.frag").stat().st_size == model["delen"][0]["bytes"]
     assert local.client.post("/lokaal/omzetten").json()["taken"] == []  # nothing left to convert
+    # A floor plan per storey comes with the conversion and is read like a part.
+    plan = model["index"]["plattegronden"][0]
+    vraag = {"sleutel": WALL_MODEL, "versie": model["bron"]["versie"], "deel": plan["naam"]}
+    r = local.client.get("/lokaal/laad", params=vraag)
+    assert r.status_code == 200 and len(r.content) == plan["bytes"] and b"<svg" in r.content
 
 
 def test_status_while_queued(local, ifc_small):

@@ -1,4 +1,4 @@
-import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -14,16 +14,20 @@ import {
   cameraOpBlad,
   cameraOpPunt,
   draaiing,
+  koppelingVanPlan,
   leesGegevens,
   maakKoppeling,
+  planTekeningen,
   raadVerdieping,
   schaal,
   transform,
   type Koppeling,
   type Punt,
+  type Tekening,
   type TekeningenGegevens,
 } from "./koppeling";
 import { openPdf } from "./pdf";
+import { velVanPagina, velVanSvg, type Vel } from "./vel";
 import { bladVlak, ruimVlakOp } from "./vlak";
 import "./tekeningen.css";
 
@@ -33,14 +37,17 @@ const VERDIEPINGSHOOGTE = 3.5;
 /** The steps of linking: a point on the sheet, the same point in the model, and again for a second point. */
 type Stap = { blad: Punt[]; model: Vec3[] };
 
-/** The tab of the drawings: the PDFs of the model folder, each linked to a level, next to the 3D view. */
+/**
+ * The tab of the drawings, next to the 3D view: the PDFs of the model folder, each linked to a level by hand, and the
+ * floor plans the kern cut from the models, which come linked.
+ */
 export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selectie }: ExtensionProps) {
   const { t } = useTranslation();
   const opslag = useOpslag(host.opslag, "tekeningen", leesGegevens);
   const [documenten, setDocumenten] = useState<DocumentInfo[] | null>(null);
   const [fout, setFout] = useState<string | null>(null);
-  const [open, setOpen] = useState<DocumentInfo | null>(null);
-  const [pagina, setPagina] = useState<PDFPageProxy | null>(null);
+  const [open, setOpen] = useState<Tekening | null>(null);
+  const [vel, setVel] = useState<Vel | null>(null);
   const [paginas, setPaginas] = useState<{ nummer: number; totaal: number }>({ nummer: 1, totaal: 1 });
   const pdfRef = useRef<PDFDocumentProxy | null>(null);
   const [stap, setStap] = useState<Stap | null>(null);
@@ -51,7 +58,13 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   const [gerenderd, setGerenderd] = useState<HTMLCanvasElement | null>(null);
 
   const gegevens = opslag.gegevens;
-  const koppeling = open && gegevens ? (gegevens.koppelingen[open.bron.sleutel] ?? null) : null;
+  const bewaard = open && gegevens ? (gegevens.koppelingen[open.sleutel] ?? null) : null;
+  // A plan from the model brings its own link; only whether it lies in the 3D view is kept.
+  const koppeling = useMemo(
+    () => (open?.soort === "model" ? koppelingVanPlan(open.plan, bewaard?.in3d ?? false) : bewaard),
+    [open, bewaard],
+  );
+  const plannen = useMemo(() => planTekeningen(modellen), [modellen]);
   const tr = useMemo(() => (koppeling ? transform(koppeling.punten) : null), [koppeling]);
   const [verdiepingen, setVerdiepingen] = useState<string[]>([]);
 
@@ -75,20 +88,31 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
       .catch((e) => setFout(describe(e)));
   }, [host]);
 
-  // Open the PDF of the chosen drawing, its first page.
+  // Open the chosen drawing: the first page of a PDF, or the plan of a storey.
   useEffect(() => {
-    setPagina(null);
+    setVel(null);
     setGerenderd(null);
-    if (!open || !host.documenten) return;
+    setPaginas({ nummer: 1, totaal: 1 });
+    if (!open) return;
     let weg = false;
+    if (open.soort === "model") {
+      host
+        .laad(open.bron, open.plan.naam)
+        .then((svg) => !weg && setVel(velVanSvg(svg, open.plan.breedte, open.plan.hoogte)))
+        .catch((e) => !weg && setFout(describe(e)));
+      return () => {
+        weg = true;
+      };
+    }
+    if (!host.documenten) return;
     host.documenten
-      .laad(open.bron)
+      .laad(open.doc.bron)
       .then(openPdf)
       .then(async (pdf) => {
         if (weg) return void pdf.destroy();
         pdfRef.current = pdf;
         setPaginas({ nummer: 1, totaal: pdf.numPages });
-        setPagina(await pdf.getPage(1));
+        setVel(velVanPagina(await pdf.getPage(1)));
       })
       .catch((e) => !weg && setFout(describe(e)));
     return () => {
@@ -102,7 +126,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
     const pdf = pdfRef.current;
     if (!pdf || nummer < 1 || nummer > pdf.numPages) return;
     setPaginas({ nummer, totaal: pdf.numPages });
-    setPagina(await pdf.getPage(nummer));
+    setVel(velVanPagina(await pdf.getPage(nummer)));
   };
 
   // The drawing next to the 3D view while one is open.
@@ -164,15 +188,14 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
 
   // The drawing as a plane in 3D, when asked.
   useEffect(() => {
-    if (!tr || !koppeling?.in3d || !gerenderd || !pagina) return;
-    const v = pagina.getViewport({ scale: 1 });
-    const vlak = bladVlak(gerenderd, v.width, v.height, tr, koppeling, beeld.naarDrie);
+    if (!tr || !koppeling?.in3d || !gerenderd || !vel) return;
+    const vlak = bladVlak(gerenderd, vel.breedte, vel.hoogte, tr, koppeling, beeld.naarDrie);
     overlay.toon(vlak);
     return () => {
       overlay.toon(null);
       ruimVlakOp(vlak);
     };
-  }, [tr, koppeling, gerenderd, pagina, overlay, beeld]);
+  }, [tr, koppeling, gerenderd, vel, overlay, beeld]);
 
   useEffect(() => () => beeld.prikPunt(null), [beeld]);
 
@@ -209,7 +232,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
         koppeling?.verdieping ?? raadVerdieping(open.naam, verdiepingen),
       );
       if (!k) setFout(t("tekeningen.punten_te_dicht"));
-      else zetKoppeling(open.bron.sleutel, { ...k, in3d: koppeling?.in3d ?? false });
+      else zetKoppeling(open.sleutel, { ...k, in3d: koppeling?.in3d ?? false });
     });
   };
 
@@ -242,12 +265,15 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
   ];
 
   const groepen = useMemo(() => {
-    const per = new Map<string, DocumentInfo[]>();
-    for (const d of documenten ?? []) per.set(d.map, [...(per.get(d.map) ?? []), d]);
+    const per = new Map<string, Tekening[]>();
+    if (plannen.length) per.set(t("tekeningen.uit_model"), plannen);
+    for (const d of documenten ?? []) {
+      per.set(d.map, [...(per.get(d.map) ?? []), { soort: "pdf", sleutel: d.bron.sleutel, naam: d.naam, doc: d }]);
+    }
     return [...per];
-  }, [documenten]);
+  }, [documenten, plannen, t]);
 
-  if (!host.documenten) return <p className="viewer__hint">{t("tekeningen.geen_host")}</p>;
+  if (!host.documenten && !plannen.length) return <p className="viewer__hint">{t("tekeningen.geen_host")}</p>;
 
   return (
     <div className="tekeningen">
@@ -266,25 +292,25 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
           )}
         </div>
       )}
-      {documenten === null && !fout && <p className="viewer__hint">{t("tekeningen.laden")}</p>}
-      {documenten?.length === 0 && <p className="viewer__hint">{t("tekeningen.geen")}</p>}
+      {documenten === null && host.documenten && !fout && <p className="viewer__hint">{t("tekeningen.laden")}</p>}
+      {documenten?.length === 0 && !plannen.length && <p className="viewer__hint">{t("tekeningen.geen")}</p>}
       <ul className="tekeningen__lijst">
         {groepen.map(([map, docs]) => (
           <li key={map}>
             {map && <span className="oa-sidebar__section-label">{map}</span>}
             <ul>
               {docs.map((d) => {
-                const k = gegevens?.koppelingen[d.bron.sleutel];
+                const k = d.soort === "model" ? koppelingVanPlan(d.plan, false) : gegevens?.koppelingen[d.sleutel];
                 const kt = k ? transform(k.punten) : null;
                 return (
-                  <li key={d.bron.sleutel}>
+                  <li key={d.sleutel}>
                     <button
                       type="button"
                       className="tekeningen__item"
-                      aria-pressed={open?.bron.sleutel === d.bron.sleutel}
+                      aria-pressed={open?.sleutel === d.sleutel}
                       onClick={() => {
                         stop();
-                        setOpen(open?.bron.sleutel === d.bron.sleutel ? null : d);
+                        setOpen(open?.sleutel === d.sleutel ? null : d);
                       }}
                     >
                       <span className="tekeningen__naam">{d.naam}</span>
@@ -316,7 +342,7 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
             <>
               {koppeling && tr ? (
                 <>
-                  <p className="viewer__hint">{t("tekeningen.klik_hint")}</p>
+                  <p className="viewer__hint">{t(open.soort === "model" ? "tekeningen.uit_model_hint" : "tekeningen.klik_hint")}</p>
                   <dl className="tekeningen__feiten">
                     <dt>{t("tekeningen.schaal")}</dt>
                     <dd>1:{schaal(tr)}</dd>
@@ -325,26 +351,28 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
                     <dt>{t("tekeningen.hoogte")}</dt>
                     <dd>{koppeling.hoogte.toFixed(2)} m</dd>
                   </dl>
-                  <label className="oa-field">
-                    <span className="oa-label">{t("tekeningen.verdieping")}</span>
-                    <select
-                      className="oa-input"
-                      value={koppeling.verdieping ?? ""}
-                      onChange={(e) => zetKoppeling(open.bron.sleutel, { ...koppeling, verdieping: e.target.value || null })}
-                    >
-                      <option value="">{t("tekeningen.geen_verdieping")}</option>
-                      {verdiepingen.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {open.soort === "pdf" && (
+                    <label className="oa-field">
+                      <span className="oa-label">{t("tekeningen.verdieping")}</span>
+                      <select
+                        className="oa-input"
+                        value={koppeling.verdieping ?? ""}
+                        onChange={(e) => zetKoppeling(open.sleutel, { ...koppeling, verdieping: e.target.value || null })}
+                      >
+                        <option value="">{t("tekeningen.geen_verdieping")}</option>
+                        {verdiepingen.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label className="tekeningen__vink">
                     <input
                       type="checkbox"
                       checked={koppeling.in3d}
-                      onChange={(e) => zetKoppeling(open.bron.sleutel, { ...koppeling, in3d: e.target.checked })}
+                      onChange={(e) => zetKoppeling(open.sleutel, { ...koppeling, in3d: e.target.checked })}
                     />
                     {t("tekeningen.in3d")}
                   </label>
@@ -352,18 +380,20 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
                     <input type="checkbox" checked={assetsAan} onChange={(e) => setAssetsAan(e.target.checked)} />
                     {t("tekeningen.assets_tonen")}
                   </label>
-                  <div className="tekeningen__acties">
-                    <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={begin}>
-                      {t("tekeningen.opnieuw")}
-                    </button>
-                    <button
-                      type="button"
-                      className="oa-btn oa-btn--secondary oa-btn--sm"
-                      onClick={() => zetKoppeling(open.bron.sleutel, null)}
-                    >
-                      {t("tekeningen.ontkoppel")}
-                    </button>
-                  </div>
+                  {open.soort === "pdf" && (
+                    <div className="tekeningen__acties">
+                      <button type="button" className="oa-btn oa-btn--secondary oa-btn--sm" onClick={begin}>
+                        {t("tekeningen.opnieuw")}
+                      </button>
+                      <button
+                        type="button"
+                        className="oa-btn oa-btn--secondary oa-btn--sm"
+                        onClick={() => zetKoppeling(open.sleutel, null)}
+                      >
+                        {t("tekeningen.ontkoppel")}
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -392,9 +422,9 @@ export function TekeningenPanel({ host, modellen, overlay, hoofd, beeld, selecti
       {hoofd &&
         open &&
         createPortal(
-          pagina ? (
+          vel ? (
             <Blad
-              pagina={pagina}
+              vel={vel}
               opGerenderd={setGerenderd}
               camera={stap ? null : camera}
               merken={merken}

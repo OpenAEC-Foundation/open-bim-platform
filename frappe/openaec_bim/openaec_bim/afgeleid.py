@@ -36,6 +36,11 @@ def _s3():
 	return s3
 
 
+# Zoals de kern (MAX_PLANS): hoogstens zoveel plattegronden per model, één per verdieping. De kern gebruikt er zoveel
+# als het model verdiepingen heeft; welke er zijn, staat daarna in index.json (`plattegronden`).
+PLATTEGRONDEN = tuple(f"plattegrond-{i}.svg" for i in range(1, 41))
+
+
 def onderdelen(grootte: int) -> list[str]:
 	"""De uitvoerbestanden voor een bron van deze grootte: model.frag, of deel-1.frag … als de kern splitst."""
 	vanaf = cint(frappe.conf.get("openaec_bim_splits_vanaf_bytes")) or SPLITS_VANAF
@@ -86,7 +91,8 @@ def start(bestand: str, versie: int):
 	doc = frappe.get_doc({"doctype": DOCTYPE, "bestand": bestand, "versie": cint(versie), "status": "wacht"})
 	doc.insert(ignore_permissions=True)
 	doc.prefix = _s3()._met_prefix(f"bim/afgeleid/{bestand}/{cint(versie)}/{doc.name}")
-	doelen = {naam: schrijfadres(f"{doc.prefix}/{naam}", GELDIG_DOEL) for naam in onderdelen(bron_["grootte"])}
+	namen = [*onderdelen(bron_["grootte"]), *PLATTEGRONDEN]
+	doelen = {naam: schrijfadres(f"{doc.prefix}/{naam}", GELDIG_DOEL) for naam in namen}
 	try:
 		doc.kern_taak = kern.start_omzetten(bron_, doelen)
 	except kern.KernFout as fout:

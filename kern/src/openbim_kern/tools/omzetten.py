@@ -1,4 +1,4 @@
-"""Tool `omzetten`: IFC to fragments plus property index, spatial tree and summary.
+"""Tool `omzetten`: IFC to fragments plus property index, spatial tree, summary and a floor plan per storey.
 
 The source is cleaned first (losslessly: duplicates merged, orphans left out) and large files are split; the cleaned
 IFC and the parts are derived files in the work folder, the source stays as it was.
@@ -22,10 +22,10 @@ import psutil
 from pydantic import BaseModel, ConfigDict, HttpUrl, field_validator
 
 from .. import CONVERTER_VERSION
-from ..converter import clean_ifc, convert_to_frag, split_with_stats
+from ..converter import PLAN_NAME, clean_ifc, convert_to_frag, floor_plans, split_with_stats
 from ..errors import KernError
 from ..index.properties import count_elements, index_model
-from ..index.spatial import merge_bounds, merge_spatial_trees, spatial_tree, summarize
+from ..index.spatial import merge_bounds, merge_spatial_trees, spatial_tree, storey_levels, summarize
 from ..paths import data_dir
 from ..progress import Progress, no_progress
 from ..sources import Source, deliver, fetch_source
@@ -34,7 +34,12 @@ from .registry import tool
 GB = 1_000_000_000
 MAX_SOURCE_BYTES = 20 * GB
 BASE_TARGETS = ("index.json", "eigenschappen.sqlite", "ruimtelijk.json")
-_TARGET_NAME = re.compile(r"index\.json|eigenschappen\.sqlite|ruimtelijk\.json|model\.frag|deel-[1-9][0-9]*\.frag")
+_TARGET_NAME = re.compile(
+    rf"index\.json|eigenschappen\.sqlite|ruimtelijk\.json|model\.frag|deel-[1-9][0-9]*\.frag|{PLAN_NAME.pattern}"
+)
+# Floor plans are an extra: a model above this size, or with more storeys than this, goes without (some of) them.
+MAX_PLAN_BYTES = 1_500_000_000
+MAX_PLANS = 40
 # Where the stages of one part end, as a share of its time (measured, see docs/metingen/2026-fase-0.md):
 # fragments, opening the file, the property index; the summary and the spatial tree take the rest.
 _FRAGMENTS_END = 0.30
@@ -96,7 +101,7 @@ def omzetten(invoer: OmzetVerzoek, progress: Progress = no_progress) -> OmzetUit
         os.replace(fetch_source(invoer.bron, work / "bron", MAX_SOURCE_BYTES), ifc)
         _check_targets(invoer.doelen, planned_parts(ifc.stat().st_size))
         progress(0.05)
-        result = convert_model(ifc, work, progress)
+        result = convert_model(ifc, work, progress, sum(1 for name in invoer.doelen if PLAN_NAME.fullmatch(name)))
         sizes = {name: (work / "uit" / name).stat().st_size for name in result.files}
         sent = 0
         for name in result.files:
@@ -129,13 +134,14 @@ class Converted:
     cleaning: dict[str, Any] = field(default_factory=dict)  # what cleaning did, or why it was skipped
 
 
-def convert_model(ifc: Path, work: Path, progress: Progress = no_progress) -> Converted:
+def convert_model(ifc: Path, work: Path, progress: Progress = no_progress, max_plans: int = MAX_PLANS) -> Converted:
     """Clean, split when large, convert to fragments and build the index, tree and summary: output in work / "uit".
 
     The one conversion path, for the tool and the CLI alike. When cleaning fails the source is converted as it is.
+    At most `max_plans` floor plans are cut (the caller has that many places for them).
     """
-    seconds = {"opschonen": 0.0, "splitsen": 0.0, "fragments": 0.0, "index": 0.0}
-    peaks = {"opschonen": 0, "splitsen": 0, "fragments": 0}
+    seconds = {"opschonen": 0.0, "splitsen": 0.0, "fragments": 0.0, "index": 0.0, "plattegronden": 0.0}
+    peaks = {"opschonen": 0, "splitsen": 0, "fragments": 0, "plattegronden": 0}
     # Whether to split follows the size of the source, as the targets were planned for it.
     parts = planned_parts(ifc.stat().st_size)
     t0 = time.monotonic()
@@ -158,6 +164,7 @@ def convert_model(ifc: Path, work: Path, progress: Progress = no_progress) -> Co
     delen: list[Deel] = []
     summaries: list[dict[str, Any]] = []
     trees: list[dict[str, Any]] = []
+    storeys: list[dict[str, Any]] = []
     for i, (part, name) in enumerate(zip(inputs, names, strict=True)):
 
         def in_part(share: float, part_number: int = i) -> None:
@@ -173,6 +180,8 @@ def convert_model(ifc: Path, work: Path, progress: Progress = no_progress) -> Co
         index_model(model, db, lambda done: in_part(_OPENED_END + (_INDEX_END - _OPENED_END) * done))
         summaries.append(summarize(model))
         trees.append(spatial_tree(model))
+        if i == 0:  # every part has the whole spatial structure
+            storeys = storey_levels(model)
         del model  # one part in memory at a time
         seconds["index"] += time.monotonic() - t0
         delen.append(
@@ -180,23 +189,42 @@ def convert_model(ifc: Path, work: Path, progress: Progress = no_progress) -> Co
         )
         in_part(1.0)
 
+    plans = _plans(source, storeys[:max_plans], out, seconds, peaks)
     index = {
         **summaries[0],
         "begrenzing": merge_bounds([s["begrenzing"] for s in summaries]),
         **count_elements(db),
         "omzetter": CONVERTER_VERSION,
         "delen": [d.model_dump() for d in delen],
+        "plattegronden": plans,
     }
     _write_json(out / "ruimtelijk.json", merge_spatial_trees(trees))
     _write_json(out / "index.json", index)
     return Converted(
         delen=delen,
-        files=[*names, "eigenschappen.sqlite", "ruimtelijk.json", "index.json"],
+        files=[*names, *(plan["naam"] for plan in plans), "eigenschappen.sqlite", "ruimtelijk.json", "index.json"],
         peak_rss=max(peaks.values()),
         seconds=seconds,
         peaks=peaks,
         cleaning=cleaning,
     )
+
+
+def _plans(
+    ifc: Path, storeys: list[dict[str, Any]], out: Path, seconds: dict[str, float], peaks: dict[str, int]
+) -> list[dict[str, Any]]:
+    """The floor plans of the storeys, cut from the whole model. They are an extra: without them the model still opens,
+    so a model that is too large or a cut that fails gives none instead of a failed conversion."""
+    limit = int(os.environ.get("OPENBIM_PLATTEGROND_MAX_BYTES", MAX_PLAN_BYTES))
+    if not storeys or ifc.stat().st_size > limit:
+        return []
+    try:
+        stats = floor_plans(ifc, storeys, out)
+    except KernError:
+        return []
+    seconds["plattegronden"] = stats.seconds
+    peaks["plattegronden"] = stats.peak_rss
+    return stats.plans
 
 
 def _clean(ifc: Path, out: Path) -> tuple[Path, dict[str, Any]]:

@@ -2,12 +2,14 @@
 //   node convert.mjs clean <in.ifc> <out.ifc>    -> stdout: {"in_bytes","out_bytes","records_in","records_out",...}
 //   node convert.mjs split <in.ifc> <n> <outdir> -> stdout: {"delen": ["deel-1.ifc", ...], ...}
 //   node convert.mjs frag  <in.ifc> <out.frag>   -> stdout: {"in_bytes","out_bytes","sec"}
+//   node convert.mjs plattegronden <in.ifc> <outdir> <verdiepingen.json> -> stdout: {"plattegronden": [...]}
 // Every report also has "max_rss", the peak memory of the process in bytes.
 // On failure the exit code is 1 and the last stderr line is a short message for the user (Dutch where it is ours).
-import { closeSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { clean } from "./clean.mjs";
+import { plattegronden } from "./plattegronden.mjs";
 import { split } from "./split.mjs";
 import { StepError, assertComplete } from "./stepindex.mjs";
 
@@ -76,7 +78,14 @@ try {
   else if (mode === "split" && args.length === 3) {
     mkdirSync(args[2], { recursive: true });
     report(split(args[0], Number.parseInt(args[1], 10), args[2]));
-  } else throw new Error("usage: convert.mjs clean <in> <out> | split <in> <n> <outdir> | frag <in> <out>");
+  } else if (mode === "plattegronden" && args.length === 3) {
+    mkdirSync(args[1], { recursive: true });
+    report(await plattegronden(args[0], args[1], JSON.parse(readFileSync(args[2], "utf8"))));
+  } else {
+    throw new Error(
+      "usage: convert.mjs clean <in> <out> | split <in> <n> <outdir> | frag <in> <out> | plattegronden <in> <outdir> <json>",
+    );
+  }
 } catch (e) {
   fail(e);
 }

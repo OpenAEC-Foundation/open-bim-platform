@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { cameraOpBlad, cameraOpPunt, draaiing, leesGegevens, maakKoppeling, raadVerdieping, schaal, transform, type Paar } from "./koppeling";
+import type { ModelInfo, Plattegrond } from "../../host/BimHost";
+import {
+  cameraOpBlad,
+  cameraOpPunt,
+  draaiing,
+  koppelingVanPlan,
+  leesGegevens,
+  maakKoppeling,
+  planTekeningen,
+  raadVerdieping,
+  schaal,
+  transform,
+  type Paar,
+} from "./koppeling";
 
 /** One metre is 10 mm on paper (1:100): 72 / 25.4 * 10 PDF points; the origin of the building at (170, 640) on the sheet. */
 const M = (72 / 25.4) * 10;
@@ -82,5 +95,54 @@ describe("linking a drawing to the model", () => {
     const verdiepingen = ["00 begane grond", "01 eerste verdieping", "0"];
     expect(raadVerdieping("A-101 Plattegrond 01 eerste verdieping", verdiepingen)).toBe("01 eerste verdieping");
     expect(raadVerdieping("Doorsnede", ["01"])).toBeNull();
+  });
+});
+
+describe("floor plans cut from the model", () => {
+  // As the kern writes them: a margin of 15 mm, the top left of the plan at the north-west corner of the building.
+  const MARGE = (72 / 25.4) * 15;
+  const plan = (naam: string, verdieping: string, peil: number): Plattegrond => ({
+    naam,
+    bytes: 100,
+    verdieping,
+    verdieping_naam: verdieping === "g0" ? "00 begane grond" : "01 eerste verdieping",
+    peil,
+    schaal: 100,
+    breedte: 24 * M + 2 * MARGE,
+    hoogte: 12 * M + 2 * MARGE,
+    punten: [
+      { blad: [MARGE, MARGE], model: [OX, OY + 12] },
+      { blad: [MARGE + 24 * M, MARGE + 12 * M], model: [OX + 24, OY] },
+    ],
+  });
+  const model = (sleutel: string, status: ModelInfo["status"], plannen?: Plattegrond[]): ModelInfo =>
+    ({ bron: { soort: "bestand", sleutel, versie: "1" }, naam: sleutel, status, index: { plattegronden: plannen } }) as ModelInfo;
+
+  it("come linked: the scale of the plan, north up, at the height of the storey", () => {
+    const k = koppelingVanPlan(plan("plattegrond-2.svg", "g1", 3.2), true);
+    const t = transform(k.punten)!;
+    expect(schaal(t)).toBe(100);
+    expect(draaiing(t)).toBeCloseTo(0, 6);
+    expect(k).toMatchObject({ verdieping: "01 eerste verdieping", hoogte: 3.2, in3d: true });
+    const [x, y] = t.naarModel([MARGE + 12 * M, MARGE + 6 * M]);
+    expect(x).toBeCloseTo(OX + 12, 6);
+    expect(y).toBeCloseTo(OY + 6, 6);
+  });
+
+  it("are listed per converted model, lowest storey first", () => {
+    const lijst = planTekeningen([
+      model("a.ifc", "klaar", [plan("plattegrond-2.svg", "g1", 3.2), plan("plattegrond-1.svg", "g0", 0)]),
+      model("b.ifc", "bezig", [plan("plattegrond-1.svg", "g0", 0)]),
+      model("oud.ifc", "klaar"),
+    ]);
+    expect(lijst.map((x) => [x.sleutel, x.naam])).toEqual([
+      ["a.ifc#g0", "00 begane grond"],
+      ["a.ifc#g1", "01 eerste verdieping"],
+    ]);
+  });
+
+  it("say which model when more than one has plans", () => {
+    const lijst = planTekeningen([model("a.ifc", "klaar", [plan("p.svg", "g0", 0)]), model("b.ifc", "klaar", [plan("p.svg", "g0", 0)])]);
+    expect(lijst.map((x) => x.naam)).toEqual(["00 begane grond · a.ifc", "00 begane grond · b.ifc"]);
   });
 });

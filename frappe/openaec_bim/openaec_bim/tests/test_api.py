@@ -1,15 +1,17 @@
 import hashlib
+import json
 from unittest.mock import patch
 from urllib.parse import unquote
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from openaec_storage import api as opslag
+from openaec_storage import s3
 from openaec_storage.tests.hulp import NagebootsteS3, gebruiker, ruim_op, ruimte, upload
 
 from openaec_bim import afgeleid, api, leestoken
 from openaec_bim.kern import KernFout
-from openaec_bim.tests.hulp import NepKern, maak_klaar
+from openaec_bim.tests.hulp import INDEX, NepKern, maak_klaar
 
 
 class TestApi(IntegrationTestCase):
@@ -93,7 +95,10 @@ class TestApi(IntegrationTestCase):
 		self.assertEqual(modellen["wand model"]["status"], "wacht")
 		omzettingen = [j for m, p, j in self.kern.verzoeken if p == "/v1/tools/omzetten"]
 		self.assertEqual(len(omzettingen), 2)
-		self.assertEqual(set(omzettingen[0]["doelen"]), {"index.json", "eigenschappen.sqlite", "ruimtelijk.json", "model.frag"})
+		self.assertEqual(
+			set(omzettingen[0]["doelen"]),
+			{"index.json", "eigenschappen.sqlite", "ruimtelijk.json", "model.frag", *afgeleid.PLATTEGRONDEN},
+		)
 		self.assertEqual(omzettingen[0]["bron"]["grootte"], len(b"ISO-10303-21; terrein"))
 		doc = afgeleid.laatste(self.wand, 1)
 		self.assertIn(f"bim/afgeleid/{self.wand}/1/{doc.name}", doc.prefix)
@@ -150,6 +155,22 @@ class TestApi(IntegrationTestCase):
 		respons = api.lees(token=unquote(token))
 		self.assertEqual(b"".join(respons.response), b"FRAG!")
 		self.assertEqual(respons.mimetype, "application/octet-stream")
+
+	def test_een_plattegrond_uit_het_model_leest_als_een_deel(self):
+		api.project(map=self.map)
+		doc = self.maak_klaar(self.wand)
+		api.project(map=self.map)
+		# Zoals de kern hem aflevert: het bestand naast de delen, en in index.json wat de viewer ervan moet weten.
+		s3.zet(f"{doc.prefix}/plattegrond-1.svg", b"<svg/>")
+		plan = {"naam": "plattegrond-1.svg", "bytes": 6, "verdieping": "g0", "verdieping_naam": "00", "peil": 0}
+		frappe.db.set_value(afgeleid.DOCTYPE, doc.name, "samenvatting", json.dumps({**INDEX, "plattegronden": [plan]}))
+		model = next(m for m in api.project(map=self.map)["modellen"] if m["naam"] == "wand model")
+		self.assertEqual(model["index"]["plattegronden"], [plan])
+		adres = api.lees_adres(bestand=self.wand, versie="1", deel="plattegrond-1.svg")
+		self.assertEqual(adres["bytes"], 6)
+		frappe.set_user("Guest")
+		respons = api.lees(token=unquote(adres["adres"].split("token=", 1)[1]))
+		self.assertEqual(b"".join(respons.response), b"<svg/>")
 
 	def test_lees_met_een_sessie_geweigerd(self):
 		api.project(map=self.map)

@@ -426,7 +426,9 @@
     "assets_tonen": "Assets op de tekening tonen",
     "opnieuw": "Opnieuw koppelen",
     "ontkoppel": "Koppeling verwijderen",
-    "pagina": "Pagina {{nummer}} van {{totaal}}"
+    "pagina": "Pagina {{nummer}} van {{totaal}}",
+    "uit_model": "Uit het model",
+    "uit_model_hint": "Deze plattegrond is uit het model gesneden en vanzelf gekoppeld. Klik erop om daar in 3D te gaan staan."
   },
   "assets": {
     "titel": "Assets ({{aantal}})",

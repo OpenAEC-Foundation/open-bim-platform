@@ -127,9 +127,12 @@ def test_cli_omzetten(ifc_small, tmp_path):
 
 
 def test_cli_omzetten_same_as_tool(httpserver, ifc_small, tmp_path):
-    _, got = run_omzetten(httpserver, ifc_small, [*BASE, "model.frag"])
+    plans = [f"plattegrond-{i}.svg" for i in range(1, 4)]
+    _, got = run_omzetten(httpserver, ifc_small, [*BASE, "model.frag", *plans])
     out = tmp_path / "uit"
     assert CliRunner().invoke(cli.app, ["omzetten", str(ifc_small), str(out)]).exit_code == 0
+    for plan in json.loads((out / "index.json").read_bytes())["plattegronden"]:
+        assert (out / plan["naam"]).read_bytes() == got[plan["naam"]]
     cli_index, tool_index = json.loads((out / "index.json").read_bytes()), json.loads(got["index.json"])
     # A .frag carries a random model id, so its size can differ by a few bytes between two conversions.
     for index in (cli_index, tool_index):
