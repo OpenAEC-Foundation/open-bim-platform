@@ -156,9 +156,12 @@ def _klaar(bestand: str, versie):
 
 @frappe.whitelist(methods=["POST"])
 def lees_adres(bestand: str, versie: str, deel: str) -> dict:
-	"""Een kortlevend adres op deze site voor de bytes van één deel (de gastpagina haalt het zonder cookies)."""
+	"""Een kortlevend adres op deze site voor de bytes van één deel of één plattegrond uit het model (de gastpagina
+	haalt het zonder cookies)."""
 	doc = _klaar(bestand, versie)
-	gevonden = next((d for d in _json(doc.delen) or [] if d["naam"] == deel), None)
+	# Een deel van het model, of een plattegrond die de kern eruit sneed (in de samenvatting, niet in de delen).
+	bestanden = [*(_json(doc.delen) or []), *((_json(doc.samenvatting) or {}).get("plattegronden") or [])]
+	gevonden = next((d for d in bestanden if d["naam"] == deel), None)
 	if not gevonden:
 		raise DeelOnbekend(_("Dit model heeft geen deel {0}.").format(deel))
 	afgeleid.geopend(doc)

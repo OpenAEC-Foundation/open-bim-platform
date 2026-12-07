@@ -54,7 +54,8 @@ Wat het bijzonder maakt:
   - frontend: That Open (`@thatopen/components`, `@thatopen/components-front`, `@thatopen/fragments`);
   - backend: IfcOpenShell server-side voor de functies (eigenschappen, botsingen, vergelijken, controles);
   - het omzetten naar het weergaveformaat gebeurt met de IFC-import van That Open zelf, op de server (zie 5.3).
-    IfcLite valt buiten de eerste opzet; we volgen het.
+    IfcLite viel buiten de eerste opzet. Sinds december 2026 snijdt de kern er de plattegronden mee (keuze van de
+    eigenaar: fragments in de viewer, IFClite in de kern; zie `docs/metingen/2026-ifclite-plattegronden.md`).
 - **SuperCloud-contract** (`openaec-supercloud/docs/apps-harmoniseren.md`, `openaec-bench/docs/werkplek.md`,
   openaec-supercloud#6):
   - browsertool als statische bundel in de werkplek: opaque sandbox, geen eigen netwerk, geen opslag in de browser,

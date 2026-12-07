@@ -35,6 +35,21 @@ export type Bounds = { min: [number, number, number]; max: [number, number, numb
 
 export type ModelPart = { naam: string; bytes: number };
 
+/**
+ * A floor plan the kern cut from the model for one storey: an SVG next to the parts (`naam`), with its place on the
+ * sheet. `punten` are two points on the sheet (PDF points, from the top left) and the same two in the model.
+ */
+export type Plattegrond = ModelPart & {
+  verdieping: string;
+  verdieping_naam: string;
+  /** Height of the floor of the storey (IFC world z, metres). */
+  peil: number;
+  schaal: number;
+  breedte: number;
+  hoogte: number;
+  punten: [{ blad: [number, number]; model: [number, number] }, { blad: [number, number]; model: [number, number] }];
+};
+
 /** index.json as written by the kern's `omzetten`. */
 export type ModelIndex = {
   schema: string;
@@ -45,6 +60,8 @@ export type ModelIndex = {
   aantallen_per_verdieping: Record<string, number>;
   omzetter: string;
   delen: (ModelPart & { verdiepingen: string[] })[];
+  /** Absent in conversions from before the kern cut floor plans. */
+  plattegronden?: Plattegrond[];
 };
 
 export type ModelInfo = {

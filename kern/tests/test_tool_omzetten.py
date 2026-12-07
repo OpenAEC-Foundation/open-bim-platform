@@ -75,6 +75,38 @@ def test_progress_moves_during_the_conversion(httpserver, ifc_small, data_dir):
     assert any(0.1 < v < 0.35 for v in seen) and any(0.35 < v < 0.9 for v in seen) and any(0.9 <= v < 1.0 for v in seen)
 
 
+def test_floor_plans_come_with_the_conversion(httpserver, ifc_small):
+    plans = [f"plattegrond-{i}.svg" for i in range(1, 4)]
+    _out, got = run_omzetten(httpserver, ifc_small, [*BASE, "model.frag", *plans])
+    index = json.loads(got["index.json"])
+    assert index["plattegronden"], "the small model has a storey with walls"
+    for plan in index["plattegronden"]:
+        svg = got[plan["naam"]]
+        assert svg.lstrip().startswith(b"<?xml") and len(svg) == plan["bytes"]
+        assert plan["schaal"] == 100 and plan["breedte"] > 0 and plan["hoogte"] > 0
+        assert plan["verdieping"] in index["aantallen_per_verdieping"]
+        # The two link points: opposite corners of the plan, on the sheet and in the model, at the scale of the plan.
+        (a, b) = plan["punten"]
+        op_blad = abs(b["blad"][0] - a["blad"][0]) / 72 * 0.0254 * plan["schaal"]
+        assert op_blad == pytest.approx(abs(b["model"][0] - a["model"][0]), rel=1e-6)
+    assert list(got)[-1] == "index.json"
+
+
+def test_without_a_place_for_them_no_floor_plans(httpserver, ifc_small):
+    _out, got = run_omzetten(httpserver, ifc_small, [*BASE, "model.frag"])
+    assert json.loads(got["index.json"])["plattegronden"] == []
+
+
+def test_a_failed_cut_does_not_fail_the_conversion(httpserver, ifc_small, monkeypatch):
+    def broken(*_args):
+        raise KernError("omzetten_mislukt", "kapot", "", status=422)
+
+    monkeypatch.setattr("openbim_kern.tools.omzetten.floor_plans", broken)
+    out, got = run_omzetten(httpserver, ifc_small, [*BASE, "model.frag", "plattegrond-1.svg"])
+    assert [d.naam for d in out.delen] == ["model.frag"]
+    assert json.loads(got["index.json"])["plattegronden"] == [] and "plattegrond-1.svg" not in got
+
+
 def test_omzetten_small(httpserver, ifc_small, tmp_path, data_dir):
     seen = []
     out, got = run_omzetten(httpserver, ifc_small, [*BASE, "model.frag"], progress=seen.append)

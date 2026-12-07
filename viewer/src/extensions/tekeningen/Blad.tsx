@@ -1,17 +1,15 @@
-import type { PDFPageProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { Punt } from "./koppeling";
+import type { Vel } from "./vel";
 
-/** Pixels per PDF point of the rendered page: sharp enough to zoom in on an A3 at 1:100. */
-export const RENDER_SCHAAL = 3;
 const KLIK_PX = 4;
 
 export type Merk = { id: string; punt: Punt; soort: "kalibratie" | "element" | "asset"; label?: string };
 
 type Props = {
-  pagina: PDFPageProxy;
-  /** Called with the rendered page, for the plane in 3D. */
+  vel: Vel;
+  /** Called with the rendered sheet, for the plane in 3D. */
   opGerenderd?(beeld: HTMLCanvasElement): void;
   camera: { punt: Punt; richting: Punt | null } | null;
   merken: Merk[];
@@ -22,34 +20,31 @@ type Props = {
 
 type Zicht = { x: number; y: number; zoom: number };
 
-/** One page of a PDF with pan and zoom, and an SVG on top in sheet coordinates for the markers. */
-export function Blad({ pagina, opGerenderd, camera, merken, opKlik, cursor }: Props) {
+/** One sheet (a page of a PDF or a plan from the model) with pan and zoom, and an SVG on top for the markers. */
+export function Blad({ vel, opGerenderd, camera, merken, opKlik, cursor }: Props) {
   const { t } = useTranslation();
   const vak = useRef<HTMLDivElement>(null);
   const doek = useRef<HTMLCanvasElement>(null);
   const [zicht, setZicht] = useState<Zicht | null>(null);
   const sleep = useRef<{ x: number; y: number; zicht: Zicht; bewogen: boolean } | null>(null);
-  const viewport = pagina.getViewport({ scale: 1 });
-  const breedte = viewport.width;
-  const hoogte = viewport.height;
+  const { breedte, hoogte } = vel;
   const opGerenderdRef = useRef(opGerenderd);
   opGerenderdRef.current = opGerenderd;
 
   useEffect(() => {
     const canvas = doek.current;
     if (!canvas) return;
-    const v = pagina.getViewport({ scale: RENDER_SCHAAL });
-    canvas.width = Math.floor(v.width);
-    canvas.height = Math.floor(v.height);
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    const taak = pagina.render({ canvasContext: context, viewport: v });
-    taak.promise.then(
-      () => opGerenderdRef.current?.(canvas),
+    let weg = false;
+    const taak = vel.teken(canvas);
+    taak.klaar.then(
+      () => !weg && opGerenderdRef.current?.(canvas),
       () => undefined,
     );
-    return () => taak.cancel();
-  }, [pagina]);
+    return () => {
+      weg = true;
+      taak.stop();
+    };
+  }, [vel]);
 
   const passend = () => setZicht(pasIn(vak.current, breedte, hoogte));
 

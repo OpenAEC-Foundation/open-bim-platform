@@ -22,7 +22,7 @@ meting van fase 1b.
 | [Conformiteit BCF-API](docs/bcf-conformiteit.md) | de paden van de BCF-API 3.0 op de klantsite, de test en de laatste uitslag |
 | [Meting fase 1b](docs/metingen/2026-fase-1b.md) | de acceptatie van de coördinatie in de werkplek, tijden van koppelen en botsen |
 | [Meting botsingen beoordelen](docs/metingen/2026-botsingen-beoordelen.md) | de werklijst voor botsingen in de werkplek: acceptatie, indeling in emmers en tijden op de demomodellen |
-| [Uitbreidingen](docs/uitbreidingen.md) | eigen tabbladen op het platform: Tekeningen (PDF's gekoppeld aan een verdieping, naast het model), Assets (een assetregister op het model) en Woningen (een wijk met woningtypes en opties) |
+| [Uitbreidingen](docs/uitbreidingen.md) | eigen tabbladen op het platform: Tekeningen (PDF's gekoppeld aan een verdieping en plattegronden uit het model, naast het model), Assets (een assetregister op het model) en Woningen (een wijk met woningtypes en opties) |
 | [Dalux en het platform](docs/dalux.md) | wat Dalux biedt, wat het platform daarvan heeft en de volgorde voor de rest |
 | [Meting opschonen en splitsen](docs/metingen/2026-opschonen-en-splitsen.md) | de compacte STEP-index: geheugen en tijd van opschonen en splitsen, de winst op echte modellen |
 

@@ -1,3 +1,4 @@
+import type { DocumentInfo, ModelInfo, ModelSource, Plattegrond } from "../../host/BimHost";
 import type { BcfCamera, Vec3 } from "../../model/bcf";
 
 /**
@@ -22,6 +23,35 @@ export type Koppeling = {
 
 /** What the extension keeps per project: the link per drawing, by file (it stays with a new version of the PDF). */
 export type TekeningenGegevens = { versie: 1; koppelingen: Record<string, Koppeling> };
+
+/**
+ * A drawing in the list: a PDF of the model folder, or a floor plan the kern cut from a model. `sleutel` is what its
+ * link is kept under: the file of a PDF, or the model and the storey of a plan.
+ */
+export type Tekening =
+  | { soort: "pdf"; sleutel: string; naam: string; doc: DocumentInfo }
+  | { soort: "model"; sleutel: string; naam: string; bron: ModelSource; plan: Plattegrond };
+
+/** The floor plans of the converted models, lowest storey first; with more models the name says which one. */
+export function planTekeningen(modellen: ModelInfo[]): Tekening[] {
+  const met = modellen.filter((m) => m.status === "klaar" && m.index?.plattegronden?.length);
+  return met.flatMap((m) =>
+    [...(m.index?.plattegronden ?? [])]
+      .sort((a, b) => a.peil - b.peil)
+      .map((plan) => ({
+        soort: "model" as const,
+        sleutel: `${m.bron.sleutel}#${plan.verdieping}`,
+        naam: met.length > 1 ? `${plan.verdieping_naam} · ${m.naam}` : plan.verdieping_naam,
+        bron: m.bron,
+        plan,
+      })),
+  );
+}
+
+/** The link of a plan from the model: it comes with the plan, nobody has to click it. */
+export function koppelingVanPlan(plan: Plattegrond, in3d: boolean): Koppeling {
+  return { verdieping: plan.verdieping_naam, hoogte: plan.peil, punten: plan.punten, in3d };
+}
 
 export const OOGHOOGTE = 1.6;
 /** One PDF point in metres. */

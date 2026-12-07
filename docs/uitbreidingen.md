@@ -65,10 +65,23 @@ een PDF met leesrecht, zoals bij de delen van een model (de werkplek-app opent z
   Met **Assets op de tekening tonen** staan ook de assets van het register erop, met hun code.
 - **De tekening in 3D.** Met **Tekening in 3D tonen** ligt de tekening als vlak op het vloerpeil in het model.
 - Een koppeling hoort bij het bestand, niet bij de versie: een nieuwe revisie van de PDF houdt haar koppeling.
+- **Plattegronden uit het model.** Bij het omzetten snijdt de kern per verdieping een plattegrond uit het IFC (met
+  IFClite, 1,2 m boven het vloerpeil). Ze staan bovenaan de lijst onder **Uit het model** en zijn vanzelf gekoppeld: de
+  plek op het vel komt uit het model, dus aanklikken hoeft niet. Ook zonder PDF is er zo een tekening per verdieping.
+  Een model dat voor deze versie is omgezet, krijgt ze na opnieuw omzetten.
+
+![Een plattegrond die uit het model gesneden is, met de camera erop](schermen/plattegrond-uit-model.jpg)
 
 ![De tekening als vlak in het model](schermen/tekeningen-in-3d.jpg)
 
+De plattegronden staan naast de delen van het model (`plattegrond-<n>.svg`) en in `index.json` onder `plattegronden`:
+per plattegrond de naam, de verdieping (GlobalId en naam), het vloerpeil, de schaal (1:100, bij grote gebouwen 1:200 of
+1:500), de maat van het vel en twee koppelpunten. De viewer leest ze als een deel (`laad(bron, naam)`); de keuze voor
+IFClite en de meting staan in [metingen/2026-ifclite-plattegronden.md](metingen/2026-ifclite-plattegronden.md).
+
 Gegevens (`viewer/src/extensions/tekeningen/koppeling.ts`), onder de id `tekeningen`:
+(Van een plattegrond uit het model wordt alleen `in3d` bewaard, onder `<sleutel van het model>#<GlobalId van de verdieping>`.)
+
 
     {"versie": 1, "koppelingen": {"<sleutel van de PDF>": {
        "verdieping": "01 eerste verdieping", "hoogte": 3.2, "in3d": false,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -36,6 +37,7 @@ HEAP_FULL_MARKER = "JavaScript heap out of memory"
 _POLL_S = 0.5
 _MAX_DETAIL = 500
 PROGRESS_FILE_ENV = "OPENBIM_VOORTGANG_BESTAND"
+PLAN_NAME = re.compile(r"plattegrond-[1-9][0-9]*\.svg")
 
 
 @dataclass
@@ -66,6 +68,13 @@ class SplitStats:
     seconds: float
     peak_rss: int
     report: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class PlanStats:
+    plans: list[dict[str, Any]]  # per plan: its file name in outdir, storey, scale, sheet size and link points
+    seconds: float
+    peak_rss: int
 
 
 @dataclass
@@ -187,6 +196,32 @@ def split_with_stats(ifc: Path, parts: int, outdir: Path) -> SplitStats:
         for name, target in zip(names, result, strict=True):
             os.replace(work / name, target)
         return SplitStats(parts=result, seconds=time.monotonic() - t0, peak_rss=_peak(run, report), report=report)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def floor_plans(ifc: Path, storeys: list[dict[str, Any]], outdir: Path) -> PlanStats:
+    """Cut a floor plan per storey ({globalid, naam, peil}) out of an IFC file: `plattegrond-<n>.svg` in outdir.
+
+    A storey that cuts through nothing gets no plan. On failure outdir gets no new files.
+    """
+    t0 = time.monotonic()
+    outdir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(dir=outdir, prefix=".plattegronden-"))
+    try:
+        (work / "verdiepingen.json").write_text(json.dumps(storeys), encoding="utf-8")
+        run = _run_converter(["plattegronden", str(ifc), str(work), str(work / "verdiepingen.json")], ifc)
+        report = _last_json(run.stdout, ifc)
+        plans = report.get("plattegronden")
+        if not isinstance(plans, list):
+            raise _failed(ifc, "het snijden leverde geen plattegronden op")
+        for plan in plans:
+            name = plan.get("naam") if isinstance(plan, dict) else None
+            if not isinstance(name, str) or not PLAN_NAME.fullmatch(name) or not (work / name).is_file():
+                raise _failed(ifc, f"het snijden gaf een ongeldige plattegrond terug: {name!r}")
+        for plan in plans:
+            os.replace(work / plan["naam"], outdir / plan["naam"])
+        return PlanStats(plans=plans, seconds=time.monotonic() - t0, peak_rss=_peak(run, report))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
